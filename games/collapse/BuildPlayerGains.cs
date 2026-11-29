@@ -175,15 +175,26 @@ internal static class BuildPlayerGains
         return call != null && call.Name == name && call.DeclaringType.FullName == type;
     }
 
+    private static bool IsMembershipDues(MethodDefinition method, Instruction instruction, FieldReference field)
+    {
+        return method.DeclaringType.FullName == "GameUtils" && method.Name == "PartyAIChanges" &&
+            instruction.Offset == 0x4d7 && field.Name == "money" && instruction.Previous.OpCode == OpCodes.Add;
+    }
+
     private static MethodDefinition FindReplacement(Instruction instruction, MethodDefinition method, TypeDefinition helper)
     {
         if (instruction.OpCode == OpCodes.Stfld)
         {
             var field = (FieldReference)instruction.Operand;
             if (field.DeclaringType.FullName == "ThisParty" && (field.Name == "money" || field.Name == "admin") &&
-                !IsTransfer(method, instruction.Offset) && IsRelative(instruction,
-                    op => op.OpCode == OpCodes.Ldfld && ((FieldReference)op.Operand).FullName == field.FullName))
-                return helper.Methods.Single(m => m.Name == (field.Name == "money" ? "StoreMoney" : "StoreAdmin"));
+                !IsTransfer(method, instruction.Offset) && (IsMembershipDues(method, instruction, field) ||
+                    IsRelative(instruction, op => op.OpCode == OpCodes.Ldfld &&
+                        ((FieldReference)op.Operand).FullName == field.FullName)))
+            {
+                string verb = instruction.Previous.OpCode == OpCodes.Add ? "Add" : "Subtract";
+                string metric = field.Name == "money" ? "Money" : "Admin";
+                return helper.Methods.Single(m => m.Name == verb + metric);
+            }
         }
         if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt) return null;
         var target = (MethodReference)instruction.Operand;
@@ -198,16 +209,8 @@ internal static class BuildPlayerGains
         return null;
     }
 
-    private static void PatchLawReform(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
+    private static void WidenShortBranches(MethodDefinition method)
     {
-        var reform = game.GetType("GameUtils").Methods.Single(m => m.Name == "HandleReform");
-        var code = reform.Body.Instructions;
-        var vectors = code.Where(i => i.OpCode == OpCodes.Call && Getter(i, "GameUtils", "DistributePopularityChange"))
-            .ToArray();
-        if (vectors.Length != 3 || reform.Body.Variables[0].VariableType.FullName != "GameState" ||
-            vectors.Any(i => i.Next.OpCode != OpCodes.Stloc_S))
-            throw new InvalidDataException("Unexpected reform support settlement");
-
         var wideBranches = new Dictionary<Code, OpCode>
         {
             { Code.Br_S, OpCodes.Br }, { Code.Brfalse_S, OpCodes.Brfalse }, { Code.Brtrue_S, OpCodes.Brtrue },
@@ -217,9 +220,61 @@ internal static class BuildPlayerGains
             { Code.Ble_S, OpCodes.Ble }, { Code.Ble_Un_S, OpCodes.Ble_Un },
             { Code.Blt_S, OpCodes.Blt }, { Code.Blt_Un_S, OpCodes.Blt_Un }, { Code.Leave_S, OpCodes.Leave }
         };
-        foreach (var instruction in code)
+        foreach (var instruction in method.Body.Instructions)
             if (instruction.OpCode.OperandType == OperandType.ShortInlineBrTarget)
                 instruction.OpCode = wideBranches[instruction.OpCode.Code];
+    }
+
+    private static void PatchBalancePercentages(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
+    {
+        var calculate = helper.Methods.Single(m => m.Name == "PercentOfBalance");
+        int count = 0;
+        foreach (var method in game.Types.SelectMany(Nested).SelectMany(t => t.Methods))
+        {
+            if (!method.HasBody || IsHelper(method.DeclaringType.FullName)) continue;
+            var code = method.Body.Instructions;
+            var percentages = new List<Instruction>();
+            for (int index = 0; index + 4 < code.Count; index++)
+            {
+                var load = code[index];
+                var field = load.Operand as FieldReference;
+                if (load.OpCode != OpCodes.Ldfld || field.DeclaringType.FullName != "ThisParty" ||
+                    (field.Name != "money" && field.Name != "admin")) continue;
+                var rate = code[index + 1];
+                var denominator = code[index + 3];
+                if (rate.OpCode == OpCodes.Ldc_I4_S && ((sbyte)rate.Operand == 10 || (sbyte)rate.Operand == 20) &&
+                    code[index + 2].OpCode == OpCodes.Mul && denominator.OpCode == OpCodes.Ldc_I4_S &&
+                    (sbyte)denominator.Operand == 100 && code[index + 4].OpCode == OpCodes.Div)
+                    percentages.Add(code[index + 4]);
+            }
+
+            if (percentages.Count == 0) continue;
+            WidenShortBranches(method);
+            foreach (var divide in percentages)
+            {
+                var multiply = divide.Previous.Previous;
+                multiply.OpCode = OpCodes.Nop;
+                divide.Previous.OpCode = OpCodes.Nop;
+                divide.Previous.Operand = null;
+                divide.OpCode = OpCodes.Call;
+                divide.Operand = calculate;
+                audit.WriteLine("{0}\t0x{1:X}\tPercentOfBalance", method.FullName, divide.Offset);
+                count++;
+            }
+        }
+        if (count != 44) throw new InvalidDataException("Unexpected number of party balance percentage sites: " + count);
+    }
+
+    private static void PatchLawReform(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
+    {
+        var reform = game.GetType("GameUtils").Methods.Single(m => m.Name == "HandleReform");
+        var code = reform.Body.Instructions;
+        var vectors = code.Where(i => i.OpCode == OpCodes.Call && Getter(i, "GameUtils", "DistributePopularityChange"))
+            .ToArray();
+        if (vectors.Length != 3 || reform.Body.Variables[0].VariableType.FullName != "GameState" ||
+            vectors.Any(i => i.Next.OpCode != OpCodes.Stloc_S))
+            throw new InvalidDataException("Unexpected reform support settlement");
+        WidenShortBranches(reform);
 
         var scale = helper.Methods.Single(m => m.Name == "ReformSupportDeltas");
         var il = reform.Body.GetILProcessor();
@@ -259,6 +314,23 @@ internal static class BuildPlayerGains
             il.InsertAfter(exit, call);
             il.InsertAfter(call, Instruction.Create(OpCodes.Ret));
         }
+
+        var button = controller.Methods.Single(m => m.Name == "ButtonPress" && m.Parameters.Count == 1);
+        var buttonIl = button.Body.GetILProcessor();
+        var first = button.Body.Instructions[0];
+        var commit = game.GetType(MenuType).Methods.Single(m => m.Name == "CommitBeforeStart");
+        buttonIl.InsertBefore(first, Instruction.Create(OpCodes.Ldarg_1));
+        buttonIl.InsertBefore(first, Instruction.Create(OpCodes.Call, commit));
+        PatchSceneReturn(game, "SimpleSceneScwitch", "OnMouseDown", "LoadSceneAsync");
+        PatchSceneReturn(game, "SceneSwitch", "Update", "LoadScene");
+    }
+
+    private static void PatchSceneReturn(ModuleDefinition game, string type, string method, string loader)
+    {
+        var switcher = game.GetType(type).Methods.Single(m => m.Name == method);
+        var nativeCall = switcher.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+            Getter(i, "UnityEngine.SceneManagement.SceneManager", loader));
+        nativeCall.Operand = game.GetType(MenuType).Methods.Single(m => m.Name == loader);
     }
 
     private static int Main(string[] args)
@@ -288,16 +360,20 @@ internal static class BuildPlayerGains
                     var replacement = FindReplacement(instruction, method, helper);
                     if (replacement == null) continue;
                     audit.WriteLine("{0}\t0x{1:X}\t{2}", method.FullName, instruction.Offset, replacement.Name);
+                    // The adjacent add/sub normally consumes two Int32 values.
+                    // Pass both straight to the replacement to avoid wrapping before settlement.
+                    if (instruction.OpCode == OpCodes.Stfld) instruction.Previous.OpCode = OpCodes.Nop;
                     instruction.OpCode = OpCodes.Call;
                     instruction.Operand = replacement;
                     counts[replacement.Name] = counts.ContainsKey(replacement.Name) ? counts[replacement.Name] + 1 : 1;
                 }
             }
-            foreach (string name in new[] { "StoreMoney", "StoreAdmin", "StoreMetric", "AddSupport" })
+            foreach (string name in new[] { "AddMoney", "SubtractMoney", "AddAdmin", "SubtractAdmin", "StoreMetric", "AddSupport" })
                 if (!counts.ContainsKey(name)) throw new InvalidDataException("No matching gameplay sites: " + name);
             PatchLawReform(game, helper, audit);
             ProtectStartingBudget(game, helper, audit);
             AddDifficultyMenu(game);
+            PatchBalancePercentages(game, helper, audit);
             foreach (var count in counts.OrderBy(c => c.Key)) Console.WriteLine("{0} {1}", count.Key, count.Value);
             game.Write(args[2], new WriterParameters { Timestamp = 0 });
         }

@@ -9,8 +9,6 @@ using UnityEngine.UI;
 internal static class PlayerGainMenu
 {
     private const string CanvasName = "PlayerGainCanvas";
-    private const float MinRate = 1f;
-    private const float MaxRate = 1000f;
     private static InputField rateField;
     private static Font fallbackFont;
 
@@ -154,57 +152,51 @@ internal static class PlayerGainMenu
         rateField.placeholder = hint;
         rateField.contentType = InputField.ContentType.Custom;
         rateField.lineType = InputField.LineType.SingleLine;
-        rateField.characterLimit = 8;
         rateField.SetTextWithoutNotify(FormatRate(PlayerGainSettings.Multiplier));
-        rateField.onValueChanged.AddListener(new UnityAction<string>(RateChanged));
-        rateField.onEndEdit.AddListener(new UnityAction<string>(RateEditEnded));
+        rateField.onValueChanged.AddListener(new UnityAction<string>(ShowRateValidity));
+        rateField.onEndEdit.AddListener(new UnityAction<string>(CommitRate));
     }
 
-    private static void RateChanged(string raw)
+    private static void ShowRateValidity(string draft)
     {
         if (rateField == null) return;
-        string draft = NumericDraft(raw);
-        if (!String.Equals(draft, raw, StringComparison.Ordinal))
-            rateField.SetTextWithoutNotify(draft);
-
-        float value;
-        bool valid = Single.TryParse(draft, NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out value) && value >= MinRate && value <= MaxRate;
+        int multiplier;
+        bool valid = PlayerGainSettings.TryParseMultiplier(draft, out multiplier);
         rateField.textComponent.color = valid ? NormalText() : new Color(1f, 0.59f, 0.54f, 1f);
-        // Persist valid changes on input, including immediately before the native Start button.
-        if (valid && value != PlayerGainSettings.Multiplier)
-            PlayerGainSettings.SetMultiplier(value);
     }
 
-    private static void RateEditEnded(string raw)
+    private static void CommitRate(string draft)
     {
         if (rateField == null) return;
-        RateChanged(raw);
+        int multiplier;
+        if (!rateField.wasCanceled && PlayerGainSettings.TryParseMultiplier(draft, out multiplier))
+            PlayerGainSettings.SetMultiplier(multiplier);
         rateField.SetTextWithoutNotify(FormatRate(PlayerGainSettings.Multiplier));
         rateField.textComponent.color = NormalText();
     }
 
-    private static string NumericDraft(string value)
+    internal static void CommitBeforeStart(int button)
     {
-        if (String.IsNullOrEmpty(value)) return "";
-        char[] filtered = new char[value.Length];
-        int length = 0;
-        int fraction = -1;
-        foreach (char c in value)
-        {
-            if (c == '.' || c == ',')
-            {
-                if (fraction >= 0) continue;
-                filtered[length++] = '.';
-                fraction = 0;
-            }
-            else if (c >= '0' && c <= '9' && fraction < 2)
-            {
-                filtered[length++] = c;
-                if (fraction >= 0) fraction++;
-            }
-        }
-        return new string(filtered, 0, length);
+        // The original scene's physics button can start the game before UGUI loses focus.
+        if (button == 10 && rateField != null) CommitRate(rateField.text);
+    }
+
+    private static void CommitBeforeReturn(int scene)
+    {
+        if (scene == 1 && rateField != null && SceneManager.GetActiveScene().buildIndex == 4)
+            CommitRate(rateField.text);
+    }
+
+    internal static AsyncOperation LoadSceneAsync(int scene)
+    {
+        CommitBeforeReturn(scene);
+        return SceneManager.LoadSceneAsync(scene);
+    }
+
+    internal static void LoadScene(int scene)
+    {
+        CommitBeforeReturn(scene);
+        SceneManager.LoadScene(scene);
     }
 
     private static string FormatRate(float value)

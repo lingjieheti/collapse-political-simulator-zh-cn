@@ -45,10 +45,45 @@ internal static class PlayerGainSettings
         PlayerPrefs.Save();
     }
 
-    internal static void SetMultiplier(float value)
+    internal static bool TryParseMultiplier(string input, out int result)
     {
-        if (float.IsNaN(value) || float.IsInfinity(value) || value < 1 || value > 1000) return;
-        int next = (int)Math.Round(value * Units, MidpointRounding.AwayFromZero);
+        result = 0;
+        if (String.IsNullOrWhiteSpace(input)) return false;
+        int whole = 0;
+        int decimals = 0;
+        int wholeDigits = 0;
+        int decimalDigits = -1;
+        foreach (char character in input.Trim())
+        {
+            if (character == '.' || character == ',')
+            {
+                if (decimalDigits >= 0 || wholeDigits == 0) return false;
+                decimalDigits = 0;
+            }
+            else if (character < '0' || character > '9') return false;
+            else if (decimalDigits < 0)
+            {
+                if (++wholeDigits > 4) return false;
+                whole = whole * 10 + character - '0';
+            }
+            else
+            {
+                if (++decimalDigits > 2) return false;
+                decimals = decimals * 10 + character - '0';
+            }
+        }
+
+        if (decimalDigits == 0) return false;
+        if (decimalDigits == 1) decimals *= 10;
+        int value = whole * Units + decimals;
+        if (value < Units || value > MaximumMultiplier) return false;
+        result = value;
+        return true;
+    }
+
+    internal static void SetMultiplier(int next)
+    {
+        if (next < Units || next > MaximumMultiplier) return;
         Load();
         if (next == hundredths) return;
         hundredths = next;

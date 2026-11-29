@@ -13,15 +13,20 @@ internal static class PlayerGainSettlement
         finally { initializing = previous; }
     }
 
-    private static GameState ActiveGame()
+    private static GameState CurrentGame()
     {
         var global = GlobalScript.inst;
         if (ReferenceEquals(global, null)) return null;
         var game = global.gameState;
         if (game == null || ReferenceEquals(game, initializing) || game.parties == null ||
-            (uint)game.party >= (uint)game.parties.Length ||
-            PlayerGainSettings.EffectiveMultiplier == PlayerGainSettings.Units) return null;
+            (uint)game.party >= (uint)game.parties.Length) return null;
         return game;
+    }
+
+    private static GameState ActiveGame()
+    {
+        var game = CurrentGame();
+        return game == null || PlayerGainSettings.EffectiveMultiplier == PlayerGainSettings.Units ? null : game;
     }
 
     private static long ScalePositiveDelta(long delta)
@@ -36,22 +41,42 @@ internal static class PlayerGainSettlement
         return (int)Math.Min(int.MaxValue, increased);
     }
 
-    private static bool IsPlayerParty(ThisParty party)
+    private static int SettleCurrency(ThisParty party, int previous, long proposed)
     {
-        var game = ActiveGame();
-        return game != null && ReferenceEquals(game.parties[(int)game.party], party);
+        if (proposed <= previous && proposed >= int.MinValue) return (int)proposed;
+        var game = CurrentGame();
+        if (game == null || !ReferenceEquals(game.parties[(int)game.party], party))
+            return unchecked((int)proposed);
+
+        // Form the original addition or subtraction in 64 bits, before any
+        // overflow can turn a legitimate increase into an apparent expense.
+        long result = proposed > previous ? previous + ScalePositiveDelta(proposed - previous) : proposed;
+        return (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, result));
     }
 
-    internal static void StoreMoney(ThisParty party, int proposed)
+    internal static void AddMoney(ThisParty party, int left, int right)
     {
-        int previous = party.money;
-        party.money = proposed > previous && IsPlayerParty(party) ? RaiseGain(previous, proposed) : proposed;
+        party.money = SettleCurrency(party, party.money, (long)left + right);
     }
 
-    internal static void StoreAdmin(ThisParty party, int proposed)
+    internal static void SubtractMoney(ThisParty party, int left, int right)
     {
-        int previous = party.admin;
-        party.admin = proposed > previous && IsPlayerParty(party) ? RaiseGain(previous, proposed) : proposed;
+        party.money = SettleCurrency(party, party.money, (long)left - right);
+    }
+
+    internal static void AddAdmin(ThisParty party, int left, int right)
+    {
+        party.admin = SettleCurrency(party, party.admin, (long)left + right);
+    }
+
+    internal static void SubtractAdmin(ThisParty party, int left, int right)
+    {
+        party.admin = SettleCurrency(party, party.admin, (long)left - right);
+    }
+
+    internal static int PercentOfBalance(int balance, int rate)
+    {
+        return (int)((long)balance * rate / 100);
     }
 
     private static bool IsPlayerMetric(GameState game, IntArray array, int index)
