@@ -346,7 +346,10 @@ def operation(args, game):
         data = (directory/name).read_bytes()
         current_hash = digest(data)
         old = previous.get(name,{})
-        require(current_hash in {expected,old.get('previous'),old.get('installed')},
+        accepted = {expected,old.get('previous'),old.get('installed')}
+        if name == save_names.FILE:
+            accepted.update({save_names.LOCALIZED,save_names.PATCHED,*save_names.LEGACY_GAIN_ASSEMBLIES})
+        require(current_hash in accepted,
                 f'当前版本或资源与补丁不匹配：{name}')
         backup = state / (Path(name).name + '.original')
         originals[name] = data if current_hash == expected else backup.read_bytes()

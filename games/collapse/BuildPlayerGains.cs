@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+internal static class BuildPlayerGains
+{
+    private const string SettlementType = "PlayerGainSettlement";
+    private const string SettingsType = "PlayerGainSettings";
+    private const string MenuType = "PlayerGainMenu";
+
+    private static bool IsHelper(string name)
+    {
+        return name == SettlementType || name == SettingsType || name == MenuType;
+    }
+
+    private static TypeReference ImportType(ModuleDefinition game, TypeReference type)
+    {
+        var array = type as ArrayType;
+        if (array != null) return new ArrayType(ImportType(game, array.ElementType));
+        var reference = type as ByReferenceType;
+        if (reference != null) return new ByReferenceType(ImportType(game, reference.ElementType));
+        return IsHelper(type.FullName) || type.Scope.Name == game.Assembly.Name.Name
+            ? game.GetType(type.FullName) : game.ImportReference(type);
+    }
+
+    private static object ImportOperand(ModuleDefinition game, object value)
+    {
+        var field = value as FieldReference;
+        if (field != null)
+            return IsHelper(field.DeclaringType.FullName) || field.DeclaringType.Scope.Name == game.Assembly.Name.Name
+                ? game.GetType(field.DeclaringType.FullName).Fields.Single(f => f.FullName == field.FullName)
+                : game.ImportReference(field);
+
+        var method = value as MethodReference;
+        if (method != null)
+            return IsHelper(method.DeclaringType.FullName) || method.DeclaringType.Scope.Name == game.Assembly.Name.Name
+                ? game.GetType(method.DeclaringType.FullName).Methods.Single(m => m.FullName == method.FullName)
+                : game.ImportReference(method);
+
+        var type = value as TypeReference;
+        return type == null ? value : ImportType(game, type);
+    }
+
+    private static void ImportHelpers(ModuleDefinition game, TypeDefinition[] sources)
+    {
+        foreach (var source in sources)
+            game.Types.Add(new TypeDefinition("", source.Name, source.Attributes, game.TypeSystem.Object));
+        foreach (var source in sources)
+            DeclareMembers(game, source, game.GetType(source.FullName));
+        foreach (var source in sources)
+            CopyMethodBodies(game, source, game.GetType(source.FullName));
+    }
+
+    private static void DeclareMembers(ModuleDefinition game, TypeDefinition source, TypeDefinition target)
+    {
+        foreach (var field in source.Fields)
+        {
+            var copy = new FieldDefinition(field.Name, field.Attributes, ImportType(game, field.FieldType));
+            if (field.HasConstant) copy.Constant = field.Constant;
+            target.Fields.Add(copy);
+        }
+        foreach (var method in source.Methods)
+        {
+            var copy = new MethodDefinition(method.Name, method.Attributes, ImportType(game, method.ReturnType));
+            foreach (var parameter in method.Parameters)
+                copy.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes,
+                    ImportType(game, parameter.ParameterType)));
+            target.Methods.Add(copy);
+        }
+    }
+
+    private static void CopyMethodBodies(ModuleDefinition game, TypeDefinition source, TypeDefinition target)
+    {
+        for (int i = 0; i < source.Methods.Count; i++)
+        {
+            var original = source.Methods[i];
+            var copy = target.Methods[i];
+            copy.Body.InitLocals = original.Body.InitLocals;
+            copy.Body.MaxStackSize = original.Body.MaxStackSize;
+            foreach (var variable in original.Body.Variables)
+                copy.Body.Variables.Add(new VariableDefinition(ImportType(game, variable.VariableType)));
+
+            var map = new Dictionary<Instruction, Instruction>();
+            foreach (var instruction in original.Body.Instructions)
+            {
+                var next = Instruction.Create(OpCodes.Nop);
+                next.OpCode = instruction.OpCode;
+                copy.Body.Instructions.Add(next);
+                map.Add(instruction, next);
+            }
+            foreach (var instruction in original.Body.Instructions)
+            {
+                var jump = instruction.Operand as Instruction;
+                var jumps = instruction.Operand as Instruction[];
+                var variable = instruction.Operand as VariableDefinition;
+                var parameter = instruction.Operand as ParameterDefinition;
+                map[instruction].Operand = jump != null ? (object)map[jump]
+                    : jumps != null ? jumps.Select(j => map[j]).ToArray()
+                    : variable != null ? copy.Body.Variables[variable.Index]
+                    : parameter != null ? copy.Parameters[parameter.Index]
+                    : ImportOperand(game, instruction.Operand);
+            }
+            foreach (var block in original.Body.ExceptionHandlers)
+            {
+                copy.Body.ExceptionHandlers.Add(new ExceptionHandler(block.HandlerType)
+                {
+                    TryStart = map[block.TryStart],
+                    TryEnd = block.TryEnd == null ? null : map[block.TryEnd],
+                    HandlerStart = map[block.HandlerStart],
+                    HandlerEnd = block.HandlerEnd == null ? null : map[block.HandlerEnd],
+                    FilterStart = block.FilterStart == null ? null : map[block.FilterStart],
+                    CatchType = block.CatchType == null ? null : ImportType(game, block.CatchType)
+                });
+            }
+        }
+    }
+
+    private static IEnumerable<TypeDefinition> Nested(TypeDefinition type)
+    {
+        yield return type;
+        foreach (var inner in type.NestedTypes)
+            foreach (var descendant in Nested(inner)) yield return descendant;
+    }
+
+    private static bool IsGameSetupOrPreview(MethodDefinition method)
+    {
+        string type = method.DeclaringType.FullName;
+        return method.IsConstructor || IsHelper(type) || type == "Support" || type == "IntArray" ||
+            type == "SaveLoadManager" || type == "PrologueController" || type == "GameSelectController" ||
+            type == "ThisParty" || method.Name.IndexOf("Preview", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static bool IsTransfer(MethodDefinition method, int offset)
+    {
+        // Exact instruction offsets in the checked 1.3.7 input. These writes
+        // move value between ledgers and must not create a second payment.
+        string name = method.DeclaringType.FullName + "." + method.Name;
+        switch (name)
+        {
+            case "PartyController.ButtonFamilyChanges": return offset == 174;
+            case "PartyController.ButtonChanges": return offset == 17464 || offset == 17643;
+            case "GameUtils.MinisterAIMoneyRechange": return true;
+            case "GameUtils.MinisterAIChanges": return offset == 2194 || offset == 2223;
+            case "MinistryController.ButtonThis": return offset == 666 || offset == 1723 || offset == 1751;
+            case "EventKosycinScript.GetEventText":
+                return offset == 10807 || offset == 11179 || offset == 20224 || offset == 21089;
+            case "EventsScript.GetEventText":
+                return offset == 124706 || offset == 125453 || offset == 126327 || offset == 127031;
+            case "EventsScript.GetEventResultAndProcessIt2":
+                return offset == 178899 || offset == 179218 || offset == 179537 || offset == 179856;
+            default: return false;
+        }
+    }
+
+    private static bool IsRelative(Instruction instruction, Func<Instruction, bool> readsPrevious)
+    {
+        if (instruction.Previous == null ||
+            (instruction.Previous.OpCode != OpCodes.Add && instruction.Previous.OpCode != OpCodes.Sub)) return false;
+        var prior = instruction.Previous.Previous;
+        for (int i = 0; prior != null && i < 40; i++, prior = prior.Previous)
+        {
+            if (readsPrevious(prior)) return true;
+            if (prior.OpCode.FlowControl == FlowControl.Branch ||
+                prior.OpCode.FlowControl == FlowControl.Return || prior.OpCode == OpCodes.Throw) return false;
+        }
+        return false;
+    }
+
+    private static bool Getter(Instruction instruction, string type, string name)
+    {
+        var call = instruction.Operand as MethodReference;
+        return call != null && call.Name == name && call.DeclaringType.FullName == type;
+    }
+
+    private static MethodDefinition FindReplacement(Instruction instruction, MethodDefinition method, TypeDefinition helper)
+    {
+        if (instruction.OpCode == OpCodes.Stfld)
+        {
+            var field = (FieldReference)instruction.Operand;
+            if (field.DeclaringType.FullName == "ThisParty" && (field.Name == "money" || field.Name == "admin") &&
+                !IsTransfer(method, instruction.Offset) && IsRelative(instruction,
+                    op => op.OpCode == OpCodes.Ldfld && ((FieldReference)op.Operand).FullName == field.FullName))
+                return helper.Methods.Single(m => m.Name == (field.Name == "money" ? "StoreMoney" : "StoreAdmin"));
+        }
+        if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt) return null;
+        var target = (MethodReference)instruction.Operand;
+        string owner = target.DeclaringType.FullName;
+        if (owner == "IntArray" && target.Name == "set_Item" &&
+            IsRelative(instruction, op => Getter(op, "IntArray", "get_Item")))
+            return helper.Methods.Single(m => m.Name == "StoreMetric");
+        if (owner == "Support" && (target.Name == "Add" || target.Name == "Remove"))
+            return helper.Methods.Single(m => m.Name == target.Name + "Support" &&
+                m.Parameters.Skip(1).Select(p => p.ParameterType.FullName)
+                    .SequenceEqual(target.Parameters.Select(p => p.ParameterType.FullName)));
+        return null;
+    }
+
+    private static void PatchLawReform(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
+    {
+        var reform = game.GetType("GameUtils").Methods.Single(m => m.Name == "HandleReform");
+        var code = reform.Body.Instructions;
+        var vectors = code.Where(i => i.OpCode == OpCodes.Call && Getter(i, "GameUtils", "DistributePopularityChange"))
+            .ToArray();
+        if (vectors.Length != 3 || reform.Body.Variables[0].VariableType.FullName != "GameState" ||
+            vectors.Any(i => i.Next.OpCode != OpCodes.Stloc_S))
+            throw new InvalidDataException("Unexpected reform support settlement");
+
+        var wideBranches = new Dictionary<Code, OpCode>
+        {
+            { Code.Br_S, OpCodes.Br }, { Code.Brfalse_S, OpCodes.Brfalse }, { Code.Brtrue_S, OpCodes.Brtrue },
+            { Code.Beq_S, OpCodes.Beq }, { Code.Bne_Un_S, OpCodes.Bne_Un },
+            { Code.Bge_S, OpCodes.Bge }, { Code.Bge_Un_S, OpCodes.Bge_Un },
+            { Code.Bgt_S, OpCodes.Bgt }, { Code.Bgt_Un_S, OpCodes.Bgt_Un },
+            { Code.Ble_S, OpCodes.Ble }, { Code.Ble_Un_S, OpCodes.Ble_Un },
+            { Code.Blt_S, OpCodes.Blt }, { Code.Blt_Un_S, OpCodes.Blt_Un }, { Code.Leave_S, OpCodes.Leave }
+        };
+        foreach (var instruction in code)
+            if (instruction.OpCode.OperandType == OperandType.ShortInlineBrTarget)
+                instruction.OpCode = wideBranches[instruction.OpCode.Code];
+
+        var scale = helper.Methods.Single(m => m.Name == "ReformSupportDeltas");
+        var il = reform.Body.GetILProcessor();
+        foreach (var vector in vectors)
+        {
+            var store = vector.Next;
+            var rebasedStore = Instruction.Create(OpCodes.Stloc_S, (VariableDefinition)store.Operand);
+            store.OpCode = OpCodes.Ldloc_0;
+            store.Operand = null;
+            var call = Instruction.Create(OpCodes.Call, scale);
+            il.InsertAfter(store, call);
+            il.InsertAfter(call, rebasedStore);
+            audit.WriteLine("{0}\t0x{1:X}\t{2}", reform.FullName, vector.Offset, scale.Name);
+        }
+    }
+
+    private static void ProtectStartingBudget(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
+    {
+        var start = game.GetType("PrologueController").Methods.Single(m => m.Name == "StartChanges");
+        var call = start.Body.Instructions.Single(i => i.OpCode == OpCodes.Call && Getter(i, "GameUtils", "FormBudget"));
+        if (call.Previous.OpCode != OpCodes.Ldc_I4_0) throw new InvalidDataException("Unexpected starting calculation");
+        call.Operand = helper.Methods.Single(m => m.Name == "InitializeBudget");
+        audit.WriteLine("{0}\t0x{1:X}\tInitializeBudget", start.FullName, call.Offset);
+    }
+
+    private static void AddDifficultyMenu(ModuleDefinition game)
+    {
+        var controller = game.GetType("GameSelectController");
+        var awake = controller.Methods.Single(m => m.Name == "Awake");
+        var attach = game.GetType(MenuType).Methods.Single(m => m.Name == "Attach");
+        var exits = awake.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray();
+        var il = awake.Body.GetILProcessor();
+        foreach (var exit in exits)
+        {
+            exit.OpCode = OpCodes.Ldarg_0;
+            var call = Instruction.Create(OpCodes.Call, attach);
+            il.InsertAfter(exit, call);
+            il.InsertAfter(call, Instruction.Create(OpCodes.Ret));
+        }
+    }
+
+    private static int Main(string[] args)
+    {
+        if (args.Length != 4 && args.Length != 5) return 2;
+        var resolver = new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(args[0])));
+        if (args.Length == 5) resolver.AddSearchDirectory(Path.GetFullPath(args[4]));
+        using (var game = ModuleDefinition.ReadModule(args[0], new ReaderParameters
+        {
+            InMemory = true,
+            AssemblyResolver = resolver
+        }))
+        using (var template = ModuleDefinition.ReadModule(args[1]))
+        using (var audit = new StreamWriter(args[3]))
+        {
+            if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
+            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType }.Select(template.GetType).ToArray());
+            var helper = game.GetType(SettlementType);
+            var counts = new Dictionary<string, int>();
+            foreach (var method in game.Types.SelectMany(Nested).SelectMany(t => t.Methods))
+            {
+                if (!method.HasBody || IsGameSetupOrPreview(method) ||
+                    (method.DeclaringType.FullName == "GameUtils" && method.Name == "HandleReform")) continue;
+                foreach (var instruction in method.Body.Instructions)
+                {
+                    var replacement = FindReplacement(instruction, method, helper);
+                    if (replacement == null) continue;
+                    audit.WriteLine("{0}\t0x{1:X}\t{2}", method.FullName, instruction.Offset, replacement.Name);
+                    instruction.OpCode = OpCodes.Call;
+                    instruction.Operand = replacement;
+                    counts[replacement.Name] = counts.ContainsKey(replacement.Name) ? counts[replacement.Name] + 1 : 1;
+                }
+            }
+            foreach (string name in new[] { "StoreMoney", "StoreAdmin", "StoreMetric", "AddSupport" })
+                if (!counts.ContainsKey(name)) throw new InvalidDataException("No matching gameplay sites: " + name);
+            PatchLawReform(game, helper, audit);
+            ProtectStartingBudget(game, helper, audit);
+            AddDifficultyMenu(game);
+            foreach (var count in counts.OrderBy(c => c.Key)) Console.WriteLine("{0} {1}", count.Key, count.Value);
+            game.Write(args[2], new WriterParameters { Timestamp = 0 });
+        }
+        return 0;
+    }
+}

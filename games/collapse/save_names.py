@@ -1,4 +1,4 @@
-"""Build the save and settings display hooks from the verified Steam assembly."""
+"""Build the localization and player-gain hooks from the verified Steam assembly."""
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +9,12 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
-PATCHED = '3914c98c2e2df30f9ce774b4f1dbfc5b3c300a8147ff460fadc3ca274f1bb7ed'
+LOCALIZED = '3914c98c2e2df30f9ce774b4f1dbfc5b3c300a8147ff460fadc3ca274f1bb7ed'
+PATCHED = '5458035d7bed543447deb87d4b4f889c3d335e242a7d7ffde7f182fd9d7bc510'
+LEGACY_GAIN_ASSEMBLIES = {
+    '734b8c3ffbf403f414725bc156fd2fca290a24bd2ca354f5830af1f38ecb516a',
+    '1a008d155f3d540a82fdd625702bbaf577a90e2d8d27bcdd31018f0d9d4a3064',
+}
 CECIL = 'd2a23832aaa948ba9a01acc42b5726e34c5f995958f1b30d45c0e7c70b3a72d5'
 
 
@@ -64,6 +69,27 @@ def build(original, managed):
              HERE/'BuildFamilyEventReceipts.cs'])
         run([builder,source,helper,target,managed,HERE/'display_literals.tsv'])
         out = target.read_bytes()
-        if hashlib.sha256(out).hexdigest() != PATCHED:
-            raise ValueError('本地生成的游戏界面组件与发行版本不一致。')
-        return out
+        if hashlib.sha256(out).hexdigest() != LOCALIZED:
+            raise ValueError('本地生成的游戏界面组件与汉化发行基准不一致。')
+
+        localized = work/'localized'/'Assembly-CSharp.dll'
+        localized.parent.mkdir()
+        localized.write_bytes(out)
+        gain_helper = work/'PlayerGainTemplate.dll'
+        gain_builder = work/'BuildPlayerGains.exe'
+        final = work/'with-player-gains.dll'
+        gain_references = [*references, *(managed/name for name in (
+            'UnityEngine.IMGUIModule.dll', 'UnityEngine.UI.dll', 'UnityEngine.UIModule.dll',
+            'UnityEngine.InputLegacyModule.dll')),
+            localized]
+        run([compiler, '/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:library', '/optimize+',
+             '/out:'+str(gain_helper), *('/r:'+str(p) for p in gain_references),
+             HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs'])
+        run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
+             '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs'])
+        run([gain_builder, localized, gain_helper, final, work/'player-gain-sites.tsv', managed])
+        patched = final.read_bytes()
+        actual = hashlib.sha256(patched).hexdigest()
+        if actual != PATCHED:
+            raise ValueError(f'本地生成的收益加成组件与发行基准不一致：{actual}')
+        return patched
