@@ -19,10 +19,24 @@ static partial class BuildSaveNameLayout
         var district = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "DistrictRestrictionRow"));
         PatchDistrictRestrictionRows(game, district);
         CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "FitDialogControl"));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "FitDialogHeading"));
+        var heading = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "DialogHeadingText"));
         var fit = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "FitDialogPage"));
         var explain = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "ExplainDialogChoice"));
         var click = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "ClickLockedDialogLabel"));
         var dialog = game.GetType("DialogEventController");
+        var scroll = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "FitDialogScroll"));
+        var update = dialog.Methods.Single(m => m.Name == "UpdateText");
+        var position = update.Body.Instructions.Single(i => i.Operand is MethodReference &&
+            ((MethodReference)i.Operand).Name == "UpdateTextPosition");
+        var scrollIL = update.Body.GetILProcessor();
+        scrollIL.InsertBefore(position, Instruction.Create(OpCodes.Ldarg_0));
+        foreach (string name in new[] { "is_scrolled", "min_textmesh_position_y" }) {
+            scrollIL.InsertBefore(position, Instruction.Create(OpCodes.Ldarg_0));
+            scrollIL.InsertBefore(position, Instruction.Create(OpCodes.Ldflda, dialog.Fields.Single(f => f.Name == name)));
+        }
+        scrollIL.InsertBefore(position, Instruction.Create(OpCodes.Call, scroll));
+        ExpandShortBranches(update);
         var readOnly = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "CloseReadOnlyDialog"));
         var next = dialog.Methods.Single(m => m.Name == "NextPage");
         var choices = next.Body.Instructions.First(i => i.OpCode == OpCodes.Ldfld &&
@@ -41,6 +55,11 @@ static partial class BuildSaveNameLayout
             ((ByReferenceType)fit.Parameters[2].ParameterType).ElementType);
         dialog.Fields.Add(saved);
         var repaint = dialog.Methods.Single(m => m.Name == "RepaintAll");
+        var headingWraps = repaint.Body.Instructions.Where(i => i.Operand is MethodReference &&
+            ((MethodReference)i.Operand).DeclaringType.Name == "MessageManager" &&
+            ((MethodReference)i.Operand).Name == "Perenos").ToArray();
+        if (headingWraps.Length != 2) throw new InvalidDataException("Unexpected dialog title layout");
+        foreach (var wrap in headingWraps) wrap.Operand = heading;
         var returns = repaint.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray();
         if (returns.Length < 2) throw new InvalidDataException("Unexpected dialog stage exits");
         var il = repaint.Body.GetILProcessor();

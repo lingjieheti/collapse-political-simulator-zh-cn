@@ -9,7 +9,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
-PATCHED = '72696eb39e2d174da1e4509c36816e62238f3ce4536aaf0042254ac948889315'
+PATCHED = '3914c98c2e2df30f9ce774b4f1dbfc5b3c300a8147ff460fadc3ca274f1bb7ed'
 CECIL = 'd2a23832aaa948ba9a01acc42b5726e34c5f995958f1b30d45c0e7c70b3a72d5'
 
 

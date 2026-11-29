@@ -19,6 +19,14 @@ internal static partial class SaveNameLayout
     {
         if (!ChineseVoting()) return;
         var game = GlobalScript.inst.gameState;
+        int project = game.somethings[211];
+        if (project == 0) {
+            panel.info_text[0].text = "当前课题：";
+            panel.info_text[1].text = "尚未选定";
+            panel.info_text[2].text = "—";
+        } else if (project >= 166 && project <= 180 && game.somethings[project] >= 20) {
+            panel.info_text[0].text = "已完成：";
+        }
         bool canLead = game.somethings[210] == (int)game.party;
         var columns = new[] { panel.actions_buttons_column_0, panel.actions_buttons_column_1, panel.actions_buttons_column_2 };
         // RepaintResearch has already restored each column for its opening year.

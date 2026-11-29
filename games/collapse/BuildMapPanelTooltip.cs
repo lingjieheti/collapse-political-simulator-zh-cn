@@ -37,6 +37,12 @@ static partial class BuildSaveNameLayout
         var redraw = helpers.Methods.Single(m => m.Name == "RenderPanelTip");
         redraw.Body.Instructions.Single(i => i.Operand == show).Operand = nativeDraw;
         var wrap = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "WrapPanelTip"));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "PanelNumberStart"));
+        var wrapNumbers = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "WrapPanelNumbers"));
+        var nativeWrap = nativeDraw.Body.Instructions.Single(i => i.Operand is MethodReference &&
+            ((MethodReference)i.Operand).DeclaringType.Name == "MessageManager" &&
+            ((MethodReference)i.Operand).Name == "Perenos" && ((MethodReference)i.Operand).Parameters.Count == 6);
+        nativeWrap.Operand = wrapNumbers;
         var requestGlyphs = nativeDraw.Body.Instructions.Single(i => i.Operand is MethodReference && ((MethodReference)i.Operand).Name == "RequestCharactersInTexture");
         nativeDraw.Body.GetILProcessor().InsertBefore(requestGlyphs, Instruction.Create(OpCodes.Ldarg_0));
         nativeDraw.Body.GetILProcessor().InsertBefore(requestGlyphs, Instruction.Create(OpCodes.Call, wrap));

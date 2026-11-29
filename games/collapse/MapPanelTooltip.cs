@@ -109,6 +109,57 @@ internal static partial class SaveNameLayout
         if (panelLineWidth > 0f) tip.default_x_size = panelLineWidth;
     }
 
+    // A narrow panel can force a hard break inside 120.0, directly after
+    // its sign, or between a day and 日. Keep each number and unit together.
+    // Return the native result unchanged when none of these breaks occurred.
+    public static string WrapPanelNumbers(Font font, float width, string text, int size,
+                                          ref int lines, ref float measured)
+    {
+        string wrapped = MessageManager.Perenos(font, width, text, size, ref lines, ref measured);
+        if (!panelTipSource || !ChineseVoting() || wrapped.Length == 0) return wrapped;
+        while (true) {
+            int raw = 0;
+            var breaks = new System.Collections.Generic.List<int>();
+            for (int j = 0; j < wrapped.Length && raw < text.Length; ++j) {
+                char c = wrapped[j];
+                if (c == text[raw] || (c == '\n' && text[raw] == ' ')) { ++raw; continue; }
+                if (c != '\n') return wrapped;
+                int start = PanelNumberStart(text, raw);
+                if (start > 0 && text[start-1] != '\n' && (breaks.Count == 0 || breaks[breaks.Count-1] != start))
+                    breaks.Add(start);
+            }
+            if (breaks.Count == 0) return wrapped;
+            var next = new System.Text.StringBuilder(text);
+            for (int n = breaks.Count-1; n >= 0; --n) {
+                int start = breaks[n];
+                if (next[start-1] == ' ') next[start-1] = '\n';
+                else next.Insert(start, '\n');
+            }
+            text = next.ToString();
+            wrapped = MessageManager.Perenos(font, width, text, size, ref lines, ref measured);
+        }
+    }
+
+    static int PanelNumberStart(string text, int pos)
+    {
+        if (pos <= 0 || pos >= text.Length) return -1;
+        char left = text[pos-1], right = text[pos];
+        bool nextDigit = right >= '0' && right <= '9';
+        bool prevDigit = left >= '0' && left <= '9';
+        bool decimalEnd = (right == '.' || right == ',') && pos+1 < text.Length && char.IsDigit(text[pos+1]);
+        if (!((nextDigit && (prevDigit || "+-−.,".IndexOf(left) >= 0))
+               || (prevDigit && (decimalEnd || "年月日%％".IndexOf(right) >= 0)))) return -1;
+        int start = pos;
+        while (start > 0) {
+            char prior = text[start-1];
+            if (prior >= '0' && prior <= '9') { --start; continue; }
+            if ((prior == '.' || prior == ',') && start > 1 && char.IsDigit(text[start-2])) { --start; continue; }
+            if (prior == '+' || prior == '-' || prior == '−') --start;
+            break;
+        }
+        return start;
+    }
+
     static void RenderPanelTip(PopUpWindowManager tip, string text, float width)
     {
         panelLineWidth = width;
