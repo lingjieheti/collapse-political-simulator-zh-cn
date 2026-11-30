@@ -70,6 +70,11 @@ internal static class LegislativeBribery
         return count;
     }
 
+    internal static long PaidCash(LawsVotingController panel)
+    {
+        return charged ? (long)Total(panel) * Price : 0L;
+    }
+
     private static int NativeBillCost(LawsVotingController panel, GameState game)
     {
         var quote = ProposalCost.Invoke(panel, new object[] { game, true, 2 });

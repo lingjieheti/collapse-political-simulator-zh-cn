@@ -38,6 +38,7 @@ static partial class BuildSaveNameLayout
         redraw.Body.Instructions.Single(i => i.Operand == show).Operand = nativeDraw;
         var wrap = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "WrapPanelTip"));
         CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "PanelNumberStart"));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "PanelPlaceNameStart"));
         var wrapNumbers = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "WrapPanelNumbers"));
         var nativeWrap = nativeDraw.Body.Instructions.Single(i => i.Operand is MethodReference &&
             ((MethodReference)i.Operand).DeclaringType.Name == "MessageManager" &&

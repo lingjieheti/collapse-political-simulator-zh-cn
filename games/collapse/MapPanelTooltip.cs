@@ -109,9 +109,8 @@ internal static partial class SaveNameLayout
         if (panelLineWidth > 0f) tip.default_x_size = panelLineWidth;
     }
 
-    // A narrow panel can force a hard break inside 120.0, directly after
-    // its sign, or between a day and 日. Keep each number and unit together.
-    // Return the native result unchanged when none of these breaks occurred.
+    // Keep numbers with their signs and units, and preserve place names used
+    // by the diplomacy panel when a narrow margin forces a break.
     public static string WrapPanelNumbers(Font font, float width, string text, int size,
                                           ref int lines, ref float measured)
     {
@@ -125,6 +124,8 @@ internal static partial class SaveNameLayout
                 if (c == text[raw] || (c == '\n' && text[raw] == ' ')) { ++raw; continue; }
                 if (c != '\n') return wrapped;
                 int start = PanelNumberStart(text, raw);
+                if (start < 0 && panelTipSource.gameObject.scene.buildIndex == 9)
+                    start = PanelPlaceNameStart(text, raw);
                 if (start > 0 && text[start-1] != '\n' && (breaks.Count == 0 || breaks[breaks.Count-1] != start))
                     breaks.Add(start);
             }
@@ -158,6 +159,17 @@ internal static partial class SaveNameLayout
             break;
         }
         return start;
+    }
+
+    static int PanelPlaceNameStart(string text, int pos)
+    {
+        const string name = "阿拉木图";
+        for (int offset = 1; offset < name.Length && offset <= pos; ++offset) {
+            int start = pos - offset;
+            if (start + name.Length <= text.Length && string.CompareOrdinal(text, start, name, 0, name.Length) == 0)
+                return start;
+        }
+        return -1;
     }
 
     static void RenderPanelTip(PopUpWindowManager tip, string text, float width)

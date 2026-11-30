@@ -137,6 +137,14 @@ class SaveNameTests
         SaveNameLayout.FitDiplomacyPanel(panel, applied);
         Check(panel.up_text[4].collider.size.x > 1f);
         Check(SaveNameLayout.DiplomacyPunctuation("已经成立：: 条件： :") == "已经成立： 条件：");
+        var gui = LanguageManager.inst.gui_text;
+        gui[981] = "内务部预算已拨足";
+        gui[982] = "外交部 预算 已拨 足";
+        gui[2763] = "(支出)";
+        gui[2764] = "(收入)";
+        const string budget = "在 阿拉 木图 签署\n外交部 预算 已拨 足：\n外交部 预算 已拨 足 (支出)：-10\n内务部预算已拨足 (收入)：+50";
+        Check(SaveNameLayout.DiplomacyPunctuation(budget) ==
+            "在 阿拉木图 签署\n外交部 预算 已拨 足：\n外交部预算 支出：-10\n内务部预算 收入：+50");
         Check(SaveNameLayout.DiplomacyTitle("说明。\n已参加：") == "说明。");
         Check(SaveNameLayout.DiplomacyTitle("说明。<color=#8B0000>所需条件") == "说明。");
         LanguageManager.inst.system_text[1652] = "无人主导";
@@ -158,6 +166,7 @@ class SaveNameTests
         Check(SaveNameLayout.DiplomacyThresholdCountry(LanguageManager.inst,0) == "country0");
         Check(SaveNameLayout.DiplomacyTitleIndex(-1,0,20) == -1);
         Check(SaveNameLayout.DiplomacyPunctuation("原文：:") == "原文：:");
+        Check(SaveNameLayout.DiplomacyPunctuation(budget) == budget);
         Check(SaveNameLayout.DiplomacyTitle("原文。\n状态") == "原文。\n状态");
         LanguageManager.inst = null;
     }

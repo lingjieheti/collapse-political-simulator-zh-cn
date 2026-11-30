@@ -137,7 +137,25 @@ internal static partial class SaveNameLayout
     public static string DiplomacyPunctuation(string native)
     {
         if (!ChineseHud() || String.IsNullOrEmpty(native)) return native;
-        return native.Replace("：:", "：").Replace("： :", "：").Replace("：：", "：");
+        string text = native.Replace("：:", "：").Replace("： :", "：").Replace("：：", "：")
+                            .Replace("阿拉 木图", "阿拉木图");
+        // The native effects reuse the budget requirement label with an
+        // expense or income suffix. Keep the condition wording on its own row.
+        string[] gui = LanguageManager.inst.gui_text;
+        if (gui == null || gui.Length <= 2764 ||
+            String.IsNullOrEmpty(gui[2763]) || String.IsNullOrEmpty(gui[2764])) return text;
+        const string funded = "已拨足";
+        string expense = " " + gui[2763], income = " " + gui[2764];
+        for (int i = 981; i <= 984; ++i) {
+            string condition = gui[i];
+            if (String.IsNullOrEmpty(condition)) continue;
+            string label = condition.Replace(" ", "");
+            if (!label.EndsWith(funded, StringComparison.Ordinal)) continue;
+            label = label.Substring(0, label.Length - funded.Length);
+            text = text.Replace(condition + expense, label + " 支出")
+                       .Replace(condition + income, label + " 收入");
+        }
+        return text;
     }
 
     public static string DiplomacyTitle(string native)

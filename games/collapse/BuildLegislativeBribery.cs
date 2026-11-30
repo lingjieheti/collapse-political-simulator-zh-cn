@@ -34,8 +34,38 @@ internal static class BuildLegislativeBribery
 
         HookReturns(Method(panel, "Awake", 0), Method(menu, "Attach", 1), widenBranches);
         HookReturns(Method(panel, "RepaintButtons", 0), Method(menu, "Refresh", 1), widenBranches);
+        var compact = Method(menu, "CompactVotingLabels", 1);
         foreach (var repaint in panel.Methods.Where(m => m.Name == "RepaintDeputiesNeeded"))
+        {
+            HookReturns(repaint, compact, widenBranches);
             HookReturns(repaint, Method(menu, "Refresh", 1), widenBranches);
+        }
+        foreach (var repaint in panel.Methods.Where(m => m.Name == "RepaintLaws" ||
+            m.Name == "RepaintSupportChanges" && m.HasParameters))
+            HookReturns(repaint, compact, widenBranches);
+
+        var result = Method(panel, "ProcessResult", 0);
+        var fit = result.Body.Instructions.Last(i => i.OpCode == OpCodes.Call &&
+            ((MethodReference)i.Operand).Name == "ApplyVotingLayout");
+        if (fit.Previous.OpCode != OpCodes.Ldarg_0)
+            throw new InvalidDataException("Unexpected vote result layout");
+        il = result.Body.GetILProcessor();
+        il.InsertBefore(fit.Previous, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(fit.Previous, Instruction.Create(OpCodes.Call, Method(menu, "PaintFinalResult", 1)));
+
+        var suppress = Method(menu, "SuppressNativeHover", 2);
+        foreach (string action in new[] { "OnButtonEnter", "OnButtonStay" })
+        {
+            var hover = Method(panel, "IButtonPressReceiver." + action, 1);
+            widenBranches(hover);
+            il = hover.Body.GetILProcessor();
+            var start = hover.Body.Instructions[0];
+            il.InsertBefore(start, Instruction.Create(OpCodes.Ldarg_0));
+            il.InsertBefore(start, Instruction.Create(OpCodes.Ldarg_1));
+            il.InsertBefore(start, Instruction.Create(OpCodes.Call, suppress));
+            il.InsertBefore(start, Instruction.Create(OpCodes.Brfalse, start));
+            il.InsertBefore(start, Instruction.Create(OpCodes.Ret));
+        }
 
         var down = Method(panel, "IButtonPressReceiver.OnButtonDown", 1);
         var chargeAt = down.Body.Instructions.Single(i => i.Offset == 0xd9);

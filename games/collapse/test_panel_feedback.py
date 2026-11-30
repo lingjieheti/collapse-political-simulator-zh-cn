@@ -24,7 +24,8 @@ class PanelFeedbackTests(unittest.TestCase):
         # The test supplies native Perenos output at the moment a hard wrap
         # bisects a token. The installed Unity integration also measures the
         # geometry after Perenos redraws the revised text.
-        parts = [method("MapPanelTooltip.cs", name) for name in ("PanelNumberStart", "WrapPanelNumbers")]
+        parts = [method("MapPanelTooltip.cs", name) for name in
+                 ("PanelNumberStart", "PanelPlaceNameStart", "WrapPanelNumbers")]
         parts.append(method("ResearchActionFeedback.cs", "ApplyResearchAvailability"))
         csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         with tempfile.TemporaryDirectory() as temp:
@@ -38,6 +39,12 @@ class PanelFeedbackTests(unittest.TestCase):
 PREFIX = r'''
 using System;
 class Font {}
+class Scene { public int buildIndex; }
+class GameObject { public Scene scene = new Scene(); }
+class PanelSource {
+    public GameObject gameObject = new GameObject();
+    public static implicit operator bool(PanelSource source) { return source != null; }
+}
 class Label { public string text; }
 class Tile { public bool active=true; public void Active(bool v) {active=v;} public void SetMode(bool v) {} }
 class FactionController {
@@ -56,7 +63,8 @@ class MessageManager {
     }
 }
 class SaveNameLayout {
-    public static bool panelTipSource=true, translated=true;
+    public static PanelSource panelTipSource = new PanelSource();
+    public static bool translated=true;
     public static bool ChineseVoting() {return translated;}
 '''
 
@@ -66,7 +74,7 @@ CASES = r'''
         MessageManager.initial=original;MessageManager.rendered=layout;
         int lines=0;float measured=0;
         string got=WrapPanelNumbers(new Font(),6,original,12,ref lines,ref measured);
-        if(got!=expected)throw new Exception("Unexpected numeric break: "+got);
+        if(got!=expected)throw new Exception("Unexpected wrap: "+got);
         Check(lines==expected.Split('\n').Length&&measured>0);
     }
     static void Research(FactionController panel,int selected,int progress,string title) {
@@ -86,11 +94,17 @@ CASES = r'''
         Wrap("已有分行\n9月","已有分行\n9月","已有分行\n9月");
         Wrap("12345678900","12345\n678900","12345\n678900");
         Wrap("数值 120%","数值\n120%","数值\n120%");
+        const string treaty="在阿拉木图签署";
+        const string splitCity="在阿拉\n木图签署";
+        panelTipSource.gameObject.scene.buildIndex=9;
+        Wrap(treaty,splitCity,"在\n阿拉木图签署");
+        panelTipSource.gameObject.scene.buildIndex=8;
+        Wrap(treaty,splitCity,splitCity);
         var panel=new FactionController();Research(panel,0,0,"当前课题：");
         Research(panel,166,19,"研究中：");Research(panel,166,20,"已完成：");
         Research(panel,180,21,"已完成：");Research(panel,167,1,"研究中：");
         translated=false;Wrap(debit,broken,broken);Research(panel,166,20,"研究中：");
-        translated=true;panelTipSource=false;Wrap(debit,broken,broken);
+        translated=true;panelTipSource=null;Wrap(debit,broken,broken);
     }
 }
 '''

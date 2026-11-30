@@ -78,6 +78,17 @@ class VotingTextTests(unittest.TestCase):
         lines = self.gui[2146].format('\n', '国家预算', 11, 22, 33, 44, 55, -50, 77).splitlines()
         self.assertEqual(lines[-2:], ['外交政策收支：-50', '部委收支：77'])
 
+    def test_alliance_status_and_agreement_costs_use_distinct_metrics(self):
+        status = self.gui[1626].format('\n', 98, 80, 50, 100, 50, 0).splitlines()
+        self.assertEqual(status[:2], ['两党关系：98', '对盟党影响：80'])
+        self.assertEqual(self.gui[1624], '两党关系')
+        self.assertEqual(self.gui[1683], '对盟党影响')
+        self.assertIn('启用时', self.gui[1671])
+        self.assertIn('每次切换', self.gui[1672])
+        for row in (1671, 1672):
+            self.assertIn('两党关系：−20.0', self.gui[row])
+        self.assertIn('对盟党影响：−2.0', self.gui[1668])
+
     def test_cabinet_title_in_event_227(self):
         self.assertEqual(self.events[4277], '分配内阁职务')
 

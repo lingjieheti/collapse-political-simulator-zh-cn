@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.Events;
@@ -9,6 +10,13 @@ using UnityEngine.UI;
 internal static class PlayerGainMenu
 {
     private const string CanvasName = "PlayerGainCanvas";
+    private const int DifficultyScene = 4;
+    private const float ReferenceAspect = 16f / 9f;
+    private static readonly Dictionary<Transform, float> difficultyRoots = new Dictionary<Transform, float>();
+    private static Scene trackedScene;
+    private static Camera layoutCamera;
+    private static RectTransform layoutPanel;
+    private static float layoutAspect;
     private static InputField rateField;
     private static Font fallbackFont;
 
@@ -38,7 +46,10 @@ internal static class PlayerGainMenu
         root.AddComponent(typeof(GraphicRaycaster));
 
         var frame = CreateRect("PlayerGainPanel", root.transform);
-        PlacePanel((RectTransform)frame.transform, controller, camera);
+        layoutPanel = (RectTransform)frame.transform;
+        layoutCamera = camera;
+        layoutAspect = 0f;
+        PlacePanel(layoutPanel, controller, camera);
         AddImage(frame, new Color(0.45f, 0.27f, 0.28f, 0.98f), false);
         var body = CreateRect("Background", frame.transform);
         Stretch((RectTransform)body.transform, 0f, 0f, 1f, 1f);
@@ -56,6 +67,38 @@ internal static class PlayerGainMenu
         AddLabel("MultiplierSign", body.transform, font, "×",
             TextAnchor.MiddleLeft, 0.941f, 0.13f, 0.985f, 0.87f, 23);
         root.SetActive(true);
+    }
+
+    internal static void TrackDifficultyRoot(SizeScript size)
+    {
+        Scene scene = size.gameObject.scene;
+        if (scene.buildIndex != DifficultyScene) return;
+        if (scene != trackedScene)
+        {
+            difficultyRoots.Clear();
+            trackedScene = scene;
+        }
+        // SizeScript restores the authored proportions once at scene load.
+        // Keep each original width so resizing round trips do not accumulate error.
+        difficultyRoots[size.transform] = size.transform.localScale.x;
+        layoutAspect = 0f;
+    }
+
+    internal static void RefreshDifficultyLayout(GameSelectController controller)
+    {
+        if (layoutPanel == null || layoutCamera == null || controller.gameObject.scene != trackedScene) return;
+        float aspect = layoutCamera.aspect;
+        if (aspect <= 0f || aspect == layoutAspect) return;
+        layoutAspect = aspect;
+        foreach (var root in difficultyRoots)
+        {
+            if (root.Key == null) continue;
+            Vector3 scale = root.Key.localScale;
+            scale.x = root.Value * (aspect / ReferenceAspect);
+            root.Key.localScale = scale;
+        }
+        Physics2D.SyncTransforms();
+        PlacePanel(layoutPanel, controller, layoutCamera);
     }
 
     private static void EnsureEventSystem(Scene scene)
@@ -183,7 +226,7 @@ internal static class PlayerGainMenu
 
     private static void CommitBeforeReturn(int scene)
     {
-        if (scene == 1 && rateField != null && SceneManager.GetActiveScene().buildIndex == 4)
+        if (scene == 1 && rateField != null && SceneManager.GetActiveScene().buildIndex == DifficultyScene)
             CommitRate(rateField.text);
     }
 

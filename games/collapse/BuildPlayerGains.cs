@@ -349,8 +349,9 @@ internal static class BuildPlayerGains
     private static void AddDifficultyMenu(ModuleDefinition game)
     {
         var controller = game.GetType("GameSelectController");
+        var menu = game.GetType(MenuType);
         var awake = controller.Methods.Single(m => m.Name == "Awake");
-        var attach = game.GetType(MenuType).Methods.Single(m => m.Name == "Attach");
+        var attach = menu.Methods.Single(m => m.Name == "Attach");
         var exits = awake.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray();
         var il = awake.Body.GetILProcessor();
         foreach (var exit in exits)
@@ -364,9 +365,27 @@ internal static class BuildPlayerGains
         var button = controller.Methods.Single(m => m.Name == "ButtonPress" && m.Parameters.Count == 1);
         var buttonIl = button.Body.GetILProcessor();
         var first = button.Body.Instructions[0];
-        var commit = game.GetType(MenuType).Methods.Single(m => m.Name == "CommitBeforeStart");
+        var commit = menu.Methods.Single(m => m.Name == "CommitBeforeStart");
         buttonIl.InsertBefore(first, Instruction.Create(OpCodes.Ldarg_1));
         buttonIl.InsertBefore(first, Instruction.Create(OpCodes.Call, commit));
+
+        var scale = game.GetType("SizeScript").Methods.Single(m => m.Name == "Awake");
+        var scaleIl = scale.Body.GetILProcessor();
+        var firstScale = scale.Body.Instructions[0];
+        scaleIl.InsertBefore(firstScale, Instruction.Create(OpCodes.Ldarg_0));
+        scaleIl.InsertBefore(firstScale, Instruction.Create(OpCodes.Call,
+            menu.Methods.Single(m => m.Name == "TrackDifficultyRoot")));
+
+        if (controller.Methods.Any(m => m.Name == "LateUpdate"))
+            throw new InvalidDataException("Difficulty controller already has a LateUpdate method");
+        var resize = new MethodDefinition("LateUpdate", MethodAttributes.Private | MethodAttributes.HideBySig,
+            game.TypeSystem.Void);
+        controller.Methods.Add(resize);
+        var resizeIl = resize.Body.GetILProcessor();
+        resizeIl.Emit(OpCodes.Ldarg_0);
+        resizeIl.Emit(OpCodes.Call, menu.Methods.Single(m => m.Name == "RefreshDifficultyLayout"));
+        resizeIl.Emit(OpCodes.Ret);
+
         PatchSceneReturn(game, "SimpleSceneScwitch", "OnMouseDown", "LoadSceneAsync");
         PatchSceneReturn(game, "SceneSwitch", "Update", "LoadScene");
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -84,6 +85,7 @@ internal static class LegislativeBribeMenu
             Wording("清空", "Clear", "Очистить"), Clear, out spare, 15);
         summary = Label(Box("Summary", body, .055f, .014f, .947f, .088f), font, "", 15, TextAnchor.MiddleLeft);
         body.gameObject.SetActive(false);
+        CompactVotingLabels(panel);
         Refresh(panel);
     }
 
@@ -111,7 +113,8 @@ internal static class LegislativeBribeMenu
         if (!canPlan) return;
         int total = LegislativeBribery.Total(panel);
         launcherLabel.text = total > 0
-            ? Wording("贿赂议员", "Bribe votes", "Подкуп") + " · " + total
+            ? string.Format(Wording("贿赂{0}票 · {1}", "{0} votes · {1}", "{0} гол. · {1}"),
+                total, Cash((long)total * LegislativeBribery.Price))
             : Wording("贿赂议员", "Bribe votes", "Подкуп");
         if (!body.gameObject.activeSelf) return;
 
@@ -128,7 +131,7 @@ internal static class LegislativeBribeMenu
             int left = Mathf.Min(open, affordable);
             partyButtons[party].interactable = seated;
             partyPlates[party].color = party == target ? ColorSelected() : ColorButton();
-            partyLabels[party].text = PartyName(party) + "  " + PartyStatus(seated, planned, open, left);
+            partyLabels[party].text = PartyName(party) + "　" + PartyStatus(seated, planned, open, left);
             if (party == target) available = left;
         }
         targetLabel.text = target < 0
@@ -159,10 +162,12 @@ internal static class LegislativeBribeMenu
     {
         if (panel == null || owner != panel || root == null || !root.activeInHierarchy ||
             partyButtons[party] == null || !LegislativeBribery.CanPlan(panel)) return false;
-        if (!body.gameObject.activeSelf &&
-            (LegislativeBribery.Total(panel) == 0 || LegislativeBribery.CanToggleEvidence(panel, party))) return false;
+        if (!body.gameObject.activeSelf)
+        {
+            if (LegislativeBribery.Total(panel) == 0 || LegislativeBribery.CanToggleEvidence(panel, party)) return false;
+            SetBodyVisible(true);
+        }
 
-        body.gameObject.SetActive(true);
         Pick(party);
         return true;
     }
@@ -175,11 +180,80 @@ internal static class LegislativeBribeMenu
             body.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(body, mouse);
     }
 
+    internal static bool SuppressNativeHover(LawsVotingController panel, int button)
+    {
+        return SuppressNativeInput(panel) || (owner == panel && root != null && root.activeInHierarchy &&
+            body.gameObject.activeSelf && button >= 100 && button < 100 + PartyCount);
+    }
+
     private static void Toggle()
     {
         if (owner == null || !LegislativeBribery.CanPlan(owner)) return;
-        body.gameObject.SetActive(!body.gameObject.activeSelf);
+        SetBodyVisible(!body.gameObject.activeSelf);
         Refresh(owner);
+    }
+
+    private static void SetBodyVisible(bool visible)
+    {
+        if (visible && PopUpWindowManager.inst != null) PopUpWindowManager.inst.Hide();
+        body.gameObject.SetActive(visible);
+    }
+
+    internal static void CompactVotingLabels(LawsVotingController panel)
+    {
+        if (owner != panel || language != 1) return;
+        CompactLabel(panel.playerStat);
+        CompactLabel(panel.deputies);
+        CompactLabel(panel.support_change);
+        CompactLabel(panel.result);
+        foreach (var label in panel.laws_names) CompactLabel(label);
+        foreach (var label in panel.laws_states) CompactLabel(label);
+    }
+
+    internal static void PaintFinalResult(LawsVotingController panel)
+    {
+        if (language == 1)
+        {
+            // The tally text shares the pie chart's hidden parent after voting.
+            const string resultHeading = "表决已结束\n";
+            if (panel.deputies != null && panel.result != null &&
+                panel.deputies.text.StartsWith(resultHeading, System.StringComparison.Ordinal))
+                panel.result.text = panel.deputies.text.Substring(resultHeading.Length) + "\n" + panel.result.text;
+
+            string waiting = LanguageManager.inst.gui_text[2445];
+            foreach (var badge in panel.parties)
+                if (badge != null && badge.text == waiting)
+                    badge.text = "已表决";
+        }
+
+        var balance = panel.playerStat;
+        long paid = LegislativeBribery.PaidCash(panel);
+        if (balance != null && paid > 0)
+            balance.text += "\n" + Wording("贿赂支出：", "Bribes paid: ", "Подкуп: ") + Cash(paid);
+        CompactVotingLabels(panel);
+    }
+
+    private static void CompactLabel(TextMesh label)
+    {
+        if (label == null || string.IsNullOrEmpty(label.text)) return;
+        string text = label.text;
+        StringBuilder compact = null;
+        for (int i = 1; i < text.Length - 1; i++)
+        {
+            if ((text[i] != ' ' && text[i] != '\u200a') ||
+                !IsChinese(text[i - 1]) || !IsChinese(text[i + 1]))
+            {
+                if (compact != null) compact.Append(text[i]);
+                continue;
+            }
+            if (compact == null) compact = new StringBuilder(text.Length).Append(text, 0, i);
+        }
+        if (compact != null) label.text = compact.Append(text[text.Length - 1]).ToString();
+    }
+
+    private static bool IsChinese(char c)
+    {
+        return (c >= '\u3400' && c <= '\u9fff') || "，。；：！？、（）".IndexOf(c) >= 0;
     }
 
     private static void Pick0() { Pick(0); }
@@ -294,7 +368,7 @@ internal static class LegislativeBribeMenu
 
     private static Color ColorSelected()
     {
-        return new Color(.67f, .38f, .29f, 1f);
+        return new Color(.56f, .27f, .21f, 1f);
     }
 
     private static Button AddButton(RectTransform rect, Font font, string title, UnityAction onClick, out Text text, int size)
