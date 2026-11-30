@@ -199,14 +199,9 @@ internal static class BuildPlayerGains
         }
         if (instruction.OpCode != OpCodes.Call && instruction.OpCode != OpCodes.Callvirt) return null;
         var target = (MethodReference)instruction.Operand;
-        string owner = target.DeclaringType.FullName;
-        if (owner == "IntArray" && target.Name == "set_Item" &&
+        if (target.DeclaringType.FullName == "IntArray" && target.Name == "set_Item" &&
             IsRelative(instruction, op => Getter(op, "IntArray", "get_Item")))
             return helper.Methods.Single(m => m.Name == "StoreMetric");
-        if (owner == "Support" && (target.Name == "Add" || target.Name == "Remove"))
-            return helper.Methods.Single(m => m.Name == target.Name + "Support" &&
-                m.Parameters.Skip(1).Select(p => p.ParameterType.FullName)
-                    .SequenceEqual(target.Parameters.Select(p => p.ParameterType.FullName)));
         return null;
     }
 
@@ -264,32 +259,6 @@ internal static class BuildPlayerGains
             }
         }
         if (count != 44) throw new InvalidDataException("Unexpected number of party balance percentage sites: " + count);
-    }
-
-    private static void PatchLawReform(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
-    {
-        var reform = game.GetType("GameUtils").Methods.Single(m => m.Name == "HandleReform");
-        var code = reform.Body.Instructions;
-        var vectors = code.Where(i => i.OpCode == OpCodes.Call && Getter(i, "GameUtils", "DistributePopularityChange"))
-            .ToArray();
-        if (vectors.Length != 3 || reform.Body.Variables[0].VariableType.FullName != "GameState" ||
-            vectors.Any(i => i.Next.OpCode != OpCodes.Stloc_S))
-            throw new InvalidDataException("Unexpected reform support settlement");
-        WidenShortBranches(reform);
-
-        var scale = helper.Methods.Single(m => m.Name == "ReformSupportDeltas");
-        var il = reform.Body.GetILProcessor();
-        foreach (var vector in vectors)
-        {
-            var store = vector.Next;
-            var rebasedStore = Instruction.Create(OpCodes.Stloc_S, (VariableDefinition)store.Operand);
-            store.OpCode = OpCodes.Ldloc_0;
-            store.Operand = null;
-            var call = Instruction.Create(OpCodes.Call, scale);
-            il.InsertAfter(store, call);
-            il.InsertAfter(call, rebasedStore);
-            audit.WriteLine("{0}\t0x{1:X}\t{2}", reform.FullName, vector.Offset, scale.Name);
-        }
     }
 
     private static void ProtectStartingBudget(ModuleDefinition game, TypeDefinition helper, StreamWriter audit)
@@ -445,9 +414,8 @@ internal static class BuildPlayerGains
                     counts[replacement.Name] = counts.ContainsKey(replacement.Name) ? counts[replacement.Name] + 1 : 1;
                 }
             }
-            foreach (string name in new[] { "AddMoney", "SubtractMoney", "AddAdmin", "SubtractAdmin", "StoreMetric", "AddSupport" })
+            foreach (string name in new[] { "AddMoney", "SubtractMoney", "AddAdmin", "SubtractAdmin", "StoreMetric" })
                 if (!counts.ContainsKey(name)) throw new InvalidDataException("No matching gameplay sites: " + name);
-            PatchLawReform(game, helper, audit);
             ProtectStartingBudget(game, helper, audit);
             AddDifficultyMenu(game);
             PatchBalancePercentages(game, helper, audit);

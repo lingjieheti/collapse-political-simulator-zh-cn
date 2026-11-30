@@ -2,7 +2,6 @@ using System;
 
 internal static class PlayerGainSettlement
 {
-    private const int FullSupport = 1000;
     private static GameState initializing;
 
     internal static void InitializeBudget(GameState game, bool monthly)
@@ -99,69 +98,5 @@ internal static class PlayerGainSettlement
             if (proposed > previous) proposed = RaiseGain(previous, proposed);
         }
         array[index] = proposed;
-    }
-
-    private static bool IsRegionalSupport(GameState game, Support support)
-    {
-        if (game.regions == null) return false;
-        foreach (var region in game.regions)
-        {
-            if (region == null || region.class_support == null) continue;
-            foreach (var classSupport in region.class_support)
-                if (ReferenceEquals(classSupport, support)) return true;
-        }
-        return false;
-    }
-
-    private static int ScaleSupport(GameState game, Support support, int party, int delta)
-    {
-        return delta > 0 && game != null && (int)game.party == party && IsRegionalSupport(game, support)
-            ? (int)Math.Min(FullSupport, ScalePositiveDelta(delta))
-            : delta;
-    }
-
-    internal static void AddSupport(Support support, int party, int delta)
-    {
-        support.Add(party, ScaleSupport(ActiveGame(), support, party, delta));
-    }
-
-    internal static void AddSupport(Support support, int party, int delta, int redistribution)
-    {
-        support.Add(party, ScaleSupport(ActiveGame(), support, party, delta), redistribution);
-    }
-
-    internal static void AddSupport(Support support, int[] deltas)
-    {
-        var game = ActiveGame();
-        support.Add(game != null && IsRegionalSupport(game, support) ? ScaleVector(deltas, game) : deltas);
-    }
-
-    // The reform recalculates support after normalization using the same delta vector.
-    internal static int[] ReformSupportDeltas(int[] deltas, GameState game)
-    {
-        return ReferenceEquals(game, ActiveGame()) && game != null ? ScaleVector(deltas, game) : deltas;
-    }
-
-    private static int[] ScaleVector(int[] deltas, GameState game)
-    {
-        int party = (int)game.party;
-        if (deltas == null || party >= deltas.Length || deltas[party] <= 0) return deltas;
-        var copy = (int[])deltas.Clone();
-        copy[party] = (int)Math.Min(FullSupport, ScalePositiveDelta(copy[party]));
-        return copy;
-    }
-
-    internal static void RemoveSupport(Support support, int party, int delta)
-    {
-        if (delta < 0 && delta != int.MinValue)
-            delta = -ScaleSupport(ActiveGame(), support, party, -delta);
-        support.Remove(party, delta);
-    }
-
-    internal static void RemoveSupport(Support support, int party, int delta, int redistribution)
-    {
-        if (delta < 0 && delta != int.MinValue)
-            delta = -ScaleSupport(ActiveGame(), support, party, -delta);
-        support.Remove(party, delta, redistribution);
     }
 }
