@@ -10,8 +10,9 @@ HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
 LOCALIZED = '3914c98c2e2df30f9ce774b4f1dbfc5b3c300a8147ff460fadc3ca274f1bb7ed'
-PATCHED = '2659834d92be1d65edd815bc5a6b6b59931bce41b3ce9b8f0498cee85583a51d'
+PATCHED = '2e20ba88974b30de52fe2afa333c71f96a604a330a81c9d66922920c28789eb4'
 LEGACY_GAIN_ASSEMBLIES = {
+    '2659834d92be1d65edd815bc5a6b6b59931bce41b3ce9b8f0498cee85583a51d',  # v1.3.9
     '5458035d7bed543447deb87d4b4f889c3d335e242a7d7ffde7f182fd9d7bc510',  # v1.3.8
     '734b8c3ffbf403f414725bc156fd2fca290a24bd2ca354f5830af1f38ecb516a',
     '1a008d155f3d540a82fdd625702bbaf577a90e2d8d27bcdd31018f0d9d4a3064',
@@ -85,9 +86,10 @@ def build(original, managed):
             localized]
         run([compiler, '/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:library', '/optimize+',
              '/out:'+str(gain_helper), *('/r:'+str(p) for p in gain_references),
-             HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs'])
+             HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs',
+             HERE/'MinistryFunding.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
-             '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs'])
+             '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs', HERE/'BuildMinistryFunding.cs'])
         run([gain_builder, localized, gain_helper, final, work/'player-gain-sites.tsv', managed])
         patched = final.read_bytes()
         actual = hashlib.sha256(patched).hexdigest()

@@ -10,10 +10,11 @@ internal static class BuildPlayerGains
     private const string SettlementType = "PlayerGainSettlement";
     private const string SettingsType = "PlayerGainSettings";
     private const string MenuType = "PlayerGainMenu";
+    private const string FundingType = "MinistryFunding";
 
     private static bool IsHelper(string name)
     {
-        return name == SettlementType || name == SettingsType || name == MenuType;
+        return name == SettlementType || name == SettingsType || name == MenuType || name == FundingType;
     }
 
     private static TypeReference ImportType(ModuleDefinition game, TypeReference type)
@@ -300,6 +301,79 @@ internal static class BuildPlayerGains
         audit.WriteLine("{0}\t0x{1:X}\tInitializeBudget", start.FullName, call.Offset);
     }
 
+    private static void PatchMinistryFunding(ModuleDefinition game, StreamWriter audit)
+    {
+        var funding = game.GetType(FundingType);
+        var settlement = game.GetType("GameUtils").Methods.Single(m => m.Name == "MinisterMoneyChanges");
+        var code = settlement.Body.Instructions;
+        var il = settlement.Body.GetILProcessor();
+        var subtractCost = code.Single(i => i.Offset == 0x140);
+        var subtractCharge = code.Single(i => i.Offset == 0x1ce);
+        var first = code.Single(i => i.Offset == 0x234);
+        var next = code.Single(i => i.Offset == 0x30a);
+        var replaced = new HashSet<Instruction>(code.SkipWhile(i => i != first).TakeWhile(i => i != next));
+        if (first.OpCode != OpCodes.Ldarg_0 ||
+            ((FieldReference)first.Next.Operand).FullName != "ThisParty[] GameState::parties" ||
+            first.Previous.OpCode != OpCodes.Bge || first.Previous.Operand != next ||
+            subtractCost.OpCode != OpCodes.Ldarg_0 || code.Single(i => i.Offset == 0x15c).OpCode != OpCodes.Stfld ||
+            subtractCharge.OpCode != OpCodes.Ldarg_0 || subtractCharge.Previous.OpCode != OpCodes.Stloc_0 ||
+            code.Single(i => i.Offset == 0x1df).OpCode != OpCodes.Stfld ||
+            code.Where(i => !replaced.Contains(i)).Any(i =>
+                (i.Operand is Instruction && replaced.Contains((Instruction)i.Operand)) ||
+                (i.Operand is Instruction[] && ((Instruction[])i.Operand).Any(replaced.Contains))) ||
+            settlement.Body.HasExceptionHandlers)
+            throw new InvalidDataException("Unexpected ministry funding settlement");
+
+        WidenShortBranches(settlement);
+        foreach (var instruction in code.Where(replaced.Contains).Skip(1).ToArray()) il.Remove(instruction);
+        var index = Instruction.Create(OpCodes.Ldloc_1);
+        il.InsertAfter(first, index);
+        il.InsertAfter(index, Instruction.Create(OpCodes.Call,
+            funding.Methods.Single(m => m.Name == "TopUpFromParty")));
+
+        // Allocation is in local 0. Both native grant branches enter this
+        // instruction, so preserve it as the start of the receipt hook.
+        var grantIndex = Instruction.Create(OpCodes.Ldloc_1);
+        var grant = Instruction.Create(OpCodes.Ldloc_0);
+        var record = Instruction.Create(OpCodes.Call,
+            funding.Methods.Single(m => m.Name == "RecordOperatingBudget"));
+        il.InsertAfter(subtractCost, grantIndex);
+        il.InsertAfter(grantIndex, grant);
+        il.InsertAfter(grant, record);
+        il.InsertAfter(record, Instruction.Create(OpCodes.Ldarg_0));
+
+        il.InsertBefore(subtractCharge, Instruction.Create(OpCodes.Ldloc_1));
+        il.InsertBefore(subtractCharge, Instruction.Create(OpCodes.Ldloc_0));
+        il.InsertBefore(subtractCharge, Instruction.Create(OpCodes.Call,
+            funding.Methods.Single(m => m.Name == "RecordOperatingCharge")));
+
+        var entry = code[0];
+        il.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(entry, Instruction.Create(OpCodes.Call,
+            funding.Methods.Single(m => m.Name == "BeginSettlement")));
+        audit.WriteLine("{0}\t0x{1:X}\tTopUpFromParty", settlement.FullName, first.Offset);
+
+        var status = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "MinistryBudgetStatus");
+        var returns = status.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray();
+        var title = status.Body.Instructions.Single(i => i.OpCode == OpCodes.Ldstr &&
+            (string)i.Operand == "用党费自动补足部门预算\n当前");
+        if (returns.Length != 2) throw new InvalidDataException("Unexpected ministry funding tooltip");
+        title.Operand = "用党库自动补足部门预算\n当前";
+        il = status.Body.GetILProcessor();
+        var details = funding.Methods.Single(m => m.Name == "BudgetDetails");
+        foreach (var exit in returns)
+        {
+            exit.OpCode = OpCodes.Ldarg_0;
+            var loadIndex = Instruction.Create(OpCodes.Ldarg_1);
+            var loadButton = Instruction.Create(OpCodes.Ldarg_2);
+            var call = Instruction.Create(OpCodes.Call, details);
+            il.InsertAfter(exit, loadIndex);
+            il.InsertAfter(loadIndex, loadButton);
+            il.InsertAfter(loadButton, call);
+            il.InsertAfter(call, Instruction.Create(OpCodes.Ret));
+        }
+    }
+
     private static void AddDifficultyMenu(ModuleDefinition game)
     {
         var controller = game.GetType("GameSelectController");
@@ -348,8 +422,11 @@ internal static class BuildPlayerGains
         using (var audit = new StreamWriter(args[3]))
         {
             if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
-            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType }.Select(template.GetType).ToArray());
+            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType }.Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
+            PatchMinistryFunding(game, audit);
+            BuildMinistryFunding.CorrectAutoFundingIcon(game, audit);
+            BuildMinistryFunding.LabelBudgetProjection(game, audit);
             var counts = new Dictionary<string, int>();
             foreach (var method in game.Types.SelectMany(Nested).SelectMany(t => t.Methods))
             {
