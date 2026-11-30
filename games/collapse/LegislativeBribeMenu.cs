@@ -1,0 +1,290 @@
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+internal static class LegislativeBribeMenu
+{
+    private const int PartyCount = 7;
+    private static LawsVotingController owner;
+    private static GameObject root;
+    private static RectTransform launcher;
+    private static RectTransform body;
+    private static Text launcherLabel;
+    private static Text summary;
+    private static Text targetLabel;
+    private static Button[] partyButtons;
+    private static Text[] partyLabels;
+    private static Image[] partyPlates;
+    private static Button one;
+    private static Button five;
+    private static Text fiveLabel;
+    private static Button clear;
+    private static int target;
+    private static int language;
+    private static Font fallbackFont;
+
+    internal static void Attach(LawsVotingController panel)
+    {
+        if (panel == null || (owner == panel && root != null)) return;
+        if (root != null) UnityEngine.Object.Destroy(root);
+        owner = panel;
+        target = -1;
+        var manager = LanguageManager.inst;
+        language = manager != null && (int)manager.language == 30 ? 2 : 0;
+        if (manager != null && manager.gui_text != null && manager.gui_text.Length > 1563 &&
+            manager.gui_text[1563] != null && manager.gui_text[1563].StartsWith("通过", System.StringComparison.Ordinal))
+            language = 1;
+
+        Scene scene = panel.gameObject.scene;
+        EnsureEventSystem(scene);
+        root = Rectangle("LegislativeBribeCanvas", null);
+        root.SetActive(false);
+        if (root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);
+        var canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        var scale = root.AddComponent<CanvasScaler>();
+        scale.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scale.referenceResolution = new Vector2(1280f, 720f);
+        scale.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scale.matchWidthOrHeight = 0.5f;
+        root.AddComponent<GraphicRaycaster>();
+        Font font = GetFont(panel);
+
+        // Leave the native party rows and the balance card fully visible.
+        launcher = Box("OpenBribeMenu", root.transform, .203f, .681f, .308f, .737f);
+        AddButton(launcher, font, Wording("贿赂议员", "Bribe votes", "Подкуп"), Toggle, out launcherLabel, 17);
+
+        body = Box("LegislativeBribePanel", root.transform, .199f, .135f, .466f, .672f);
+        AddImage(body.gameObject, new Color(.19f, .10f, .13f, .995f), true);
+        Label(Box("Title", body, .055f, .886f, .7f, .982f), font,
+            Wording("贿赂议员", "Bribe votes", "Подкуп депутатов"), 21, TextAnchor.MiddleLeft);
+        Text spare;
+        AddButton(Box("Close", body, .815f, .9f, .951f, .978f), font, "×", Toggle, out spare, 22);
+        Label(Box("Terms", body, .055f, .801f, .947f, .887f), font,
+            Wording("每票 {0}　提交表决时扣党内资金", "{0} per vote · paid when submitted", "{0} за голос · оплата при подаче")
+                .Replace("{0}", Cash(LegislativeBribery.Price)), 15, TextAnchor.MiddleLeft);
+
+        partyButtons = new Button[PartyCount];
+        partyLabels = new Text[PartyCount];
+        partyPlates = new Image[PartyCount];
+        AddParties(font);
+        targetLabel = Label(Box("SelectedParty", body, .055f, .184f, .947f, .246f), font, "", 15, TextAnchor.MiddleLeft);
+        one = AddButton(Box("PlanOne", body, .055f, .098f, .33f, .175f), font,
+            Wording("加 1 票", "Add 1", "+1 голос"), AddOne, out spare, 15);
+        five = AddButton(Box("PlanFive", body, .35f, .098f, .632f, .175f), font,
+            "", AddFive, out fiveLabel, 15);
+        clear = AddButton(Box("ClearBribes", body, .65f, .098f, .947f, .175f), font,
+            Wording("清空", "Clear", "Очистить"), Clear, out spare, 15);
+        summary = Label(Box("Summary", body, .055f, .014f, .947f, .088f), font, "", 15, TextAnchor.MiddleLeft);
+        body.gameObject.SetActive(false);
+        Refresh(panel);
+    }
+
+    private static void AddParties(Font font)
+    {
+        var callbacks = new UnityAction[] { Pick0, Pick1, Pick2, Pick3, Pick4, Pick5, Pick6 };
+        int player = (int)GlobalScript.inst.gameState.party;
+        int row = 0;
+        for (int party = 0; party < PartyCount; party++)
+        {
+            if (party == player) continue;
+            float top = .797f - .090f * row++;
+            var rect = Box("BribeParty" + party, body, .055f, top - .078f, .947f, top);
+            partyButtons[party] = AddButton(rect, font, "", callbacks[party], out partyLabels[party], 15);
+            partyPlates[party] = partyButtons[party].image;
+        }
+    }
+
+    internal static void Refresh(LawsVotingController panel)
+    {
+        if (panel == null || owner != panel || root == null) return;
+        bool canPlan = LegislativeBribery.CanPlan(panel);
+        if (!canPlan) body.gameObject.SetActive(false);
+        if (root.activeSelf != canPlan) root.SetActive(canPlan);
+        if (!canPlan) return;
+        int total = LegislativeBribery.Total(panel);
+        launcherLabel.text = total > 0
+            ? Wording("贿赂议员", "Bribe votes", "Подкуп") + " · " + total
+            : Wording("贿赂议员", "Bribe votes", "Подкуп");
+        if (!body.gameObject.activeSelf) return;
+
+        var native = GlobalScript.inst.gameState;
+        int available = 0;
+        for (int party = 0; party < PartyCount; party++)
+        {
+            if (partyButtons[party] == null) continue;
+            bool seated = native.deputies[party] > 0;
+            int planned = LegislativeBribery.Planned(panel, party);
+            int left = LegislativeBribery.Available(panel, party);
+            partyButtons[party].interactable = seated && (left > 0 || planned > 0);
+            partyPlates[party].color = party == target ? ColorSelected() : ColorButton();
+            partyLabels[party].text = PartyName(party) + "  " +
+                (seated ? string.Format(Wording("已选 {0} · 可加 {1}", "{0} set · {1} more", "{0} выбрано · ещё {1}"),
+                    planned, left) : Wording("无议席", "No seats", "Нет мест"));
+            if (party == target) available = left;
+        }
+        targetLabel.text = target < 0
+            ? Wording("选择目标政党", "Choose a party", "Выберите партию") : PartyName(target);
+        one.interactable = available > 0;
+        five.interactable = available > 1;
+        int bulk = Mathf.Max(1, Mathf.Min(5, available));
+        fiveLabel.text = string.Format(Wording("加 {0} 票", "Add {0}", "+{0} голосов"), bulk);
+        clear.interactable = total > 0;
+        summary.text = string.Format(Wording("已选 {0} 票 · 共 {1}", "{0} votes · total {1}", "Голосов: {0} · итого {1}"),
+            total, Cash((long)total * LegislativeBribery.Price));
+    }
+
+    internal static bool SuppressNativeInput(LawsVotingController panel)
+    {
+        if (owner != panel || root == null || !root.activeInHierarchy) return false;
+        Vector3 mouse = Input.mousePosition;
+        return RectTransformUtility.RectangleContainsScreenPoint(launcher, mouse) ||
+            body.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(body, mouse);
+    }
+
+    private static void Toggle()
+    {
+        if (owner == null || !LegislativeBribery.CanPlan(owner)) return;
+        body.gameObject.SetActive(!body.gameObject.activeSelf);
+        Refresh(owner);
+    }
+
+    private static void Pick0() { Pick(0); }
+    private static void Pick1() { Pick(1); }
+    private static void Pick2() { Pick(2); }
+    private static void Pick3() { Pick(3); }
+    private static void Pick4() { Pick(4); }
+    private static void Pick5() { Pick(5); }
+    private static void Pick6() { Pick(6); }
+
+    private static void Pick(int party)
+    {
+        target = party;
+        Refresh(owner);
+    }
+
+    private static void AddOne() { Plan(1); }
+    private static void AddFive() { Plan(5); }
+
+    private static void Plan(int count)
+    {
+        if (owner == null || target < 0) return;
+        LegislativeBribery.Plan(owner, target, count);
+        Refresh(owner);
+    }
+
+    private static void Clear()
+    {
+        if (owner == null) return;
+        LegislativeBribery.Clear(owner);
+        Refresh(owner);
+    }
+
+    private static string PartyName(int party)
+    {
+        return LanguageManager.inst.GetPartyName(party, false);
+    }
+
+    private static string Cash(long raw)
+    {
+        return (raw / 10m).ToString("0.0", CultureInfo.InvariantCulture);
+    }
+
+    private static string Wording(string chinese, string english, string russian)
+    {
+        return language == 1 ? chinese : language == 2 ? russian : english;
+    }
+
+    private static Font GetFont(LawsVotingController panel)
+    {
+        Font native = panel.playerStat != null ? panel.playerStat.font : null;
+        if (native != null && (language != 1 || native.HasCharacter('贿') && native.HasCharacter('赂')))
+            return native;
+        if (language == 1)
+        {
+            if (fallbackFont == null)
+                fallbackFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "SimHei" }, 18);
+            if (fallbackFont != null) return fallbackFont;
+        }
+        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    private static void EnsureEventSystem(Scene scene)
+    {
+        var system = EventSystem.current;
+        if (system == null) system = UnityEngine.Object.FindObjectOfType<EventSystem>();
+        if (system == null)
+        {
+            var item = new GameObject("LegislativeBribeEventSystem");
+            SceneManager.MoveGameObjectToScene(item, scene);
+            system = item.AddComponent<EventSystem>();
+        }
+        if (system.GetComponent<BaseInputModule>() == null)
+            system.gameObject.AddComponent<StandaloneInputModule>();
+    }
+
+    private static GameObject Rectangle(string name, Transform parent)
+    {
+        var item = new GameObject(name, typeof(RectTransform));
+        if (parent != null) item.transform.SetParent(parent, false);
+        return item;
+    }
+
+    private static RectTransform Box(string name, Transform parent, float x, float y, float right, float top)
+    {
+        var rect = (RectTransform)Rectangle(name, parent).transform;
+        rect.anchorMin = new Vector2(x, y);
+        rect.anchorMax = new Vector2(right, top);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        return rect;
+    }
+
+    private static Image AddImage(GameObject item, Color color, bool hit)
+    {
+        var image = item.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = hit;
+        return image;
+    }
+
+    private static Color ColorButton()
+    {
+        return new Color(.44f, .23f, .27f, 1f);
+    }
+
+    private static Color ColorSelected()
+    {
+        return new Color(.67f, .38f, .29f, 1f);
+    }
+
+    private static Button AddButton(RectTransform rect, Font font, string title, UnityAction onClick, out Text text, int size)
+    {
+        var button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = AddImage(rect.gameObject, ColorButton(), true);
+        button.onClick.AddListener(onClick);
+        text = Label(Box("Label", rect, .02f, .02f, .98f, .98f), font, title, size, TextAnchor.MiddleCenter);
+        return button;
+    }
+
+    private static Text Label(RectTransform rect, Font font, string title, int size, TextAnchor anchor)
+    {
+        var text = rect.gameObject.AddComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = 10;
+        text.resizeTextMaxSize = size;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.supportRichText = false;
+        text.raycastTarget = false;
+        text.alignment = anchor;
+        text.color = new Color(.98f, .90f, .80f, 1f);
+        text.text = title;
+        return text;
+    }
+}
