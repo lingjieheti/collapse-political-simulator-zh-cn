@@ -6,7 +6,7 @@
 
 首次安装如缺少社区翻译底包，请保持 Steam 已登录，安装器会请求 Steam 下载。也可手动选择目录。游戏更新后，可点 **核验汉化** 检查当前安装。需要恢复原版时，点击 **还原原版**。
 
-适配 Steam Windows x64 构建 **24949409**。v1.3.12 在立法页加入「贿赂议员」。玩家可用党内资金为自己的草案补赞成票，提交时扣款。退出游戏后可直接升级。[本版说明](games/collapse/COMMUNITY-1.3.12.md) · [玩家收益加成](games/collapse/COMMUNITY-1.3.11.md)
+适配 Steam Windows x64 构建 **24949409**。v1.3.13 修复「贿赂议员」切换政党时丢失预约的问题，加入单独撤回某党预约和余额提示。退出游戏后可直接升级。[本版说明](games/collapse/COMMUNITY-1.3.13.md) · [玩家收益加成](games/collapse/COMMUNITY-1.3.11.md)
 
 [派系页修复前后对照](docs/faction-layout.webp) · [结局页](docs/ending-tabs.webp) · [法律表决](docs/voting-layout.webp) · [游玩与表决测试](games/collapse/COMMUNITY-1.3.0.md) · [外交页](docs/diplomacy-layout.webp) · [人物效果](docs/personality-effects.webp) · [西方基金会说明](docs/foundation-policy.webp) · [顶部悬停提示](docs/hover-tooltips.webp) · [党派与剧本首行对照](docs/party-description.webp) · [存档界面](docs/save-names.webp) · [设置页](docs/settings-zh.webp) · [补丁来源](games/collapse/README.md)
 

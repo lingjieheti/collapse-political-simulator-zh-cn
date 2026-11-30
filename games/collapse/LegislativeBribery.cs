@@ -13,6 +13,7 @@ internal static class LegislativeBribery
     private static readonly FieldInfo Changes = Controller.GetField("changes_count", Access);
     private static readonly FieldInfo Voted = Controller.GetField("playerVoted", Access);
     private static readonly FieldInfo Draft = Controller.GetField("new_laws", Access);
+    private static readonly FieldInfo EvidenceInUse = Controller.GetField("invested_evidence", Access);
     private static readonly MethodInfo Forecast = Controller.GetMethod("IsLawPassed", Access);
     private static readonly MethodInfo RepaintParties = Controller.GetMethod("RepaintParties", Access);
     private static readonly MethodInfo Repaint = Controller.GetMethod("RepaintDeputiesNeeded", Access, null, new[] { typeof(float) }, null);
@@ -75,15 +76,33 @@ internal static class LegislativeBribery
         return (int)quote.GetType().GetField("Item1").GetValue(quote);
     }
 
-    internal static int Available(LawsVotingController panel, int party)
+    internal static int UnreservedSeats(LawsVotingController panel, int party)
     {
         if (!CanPlan(panel)) return 0;
         var game = currentGame;
         int player = (int)game.party;
         if (party == player || (uint)party >= (uint)nativeYes.Length) return 0;
-        int open = Math.Max(0, game.deputies[party] - nativeYes[party] - planned[party]);
-        long availableCash = (long)game.parties[player].money - NativeBillCost(panel, game) - (long)Price * Total(panel);
-        return (int)Math.Min(open, Math.Max(0L, availableCash / Price));
+        return Math.Max(0, game.deputies[party] - nativeYes[party] - planned[party]);
+    }
+
+    internal static int RemainingCash(LawsVotingController panel)
+    {
+        if (!CanPlan(panel)) return 0;
+        long balance = currentGame.parties[(int)currentGame.party].money;
+        return (int)Math.Max(0L, balance - NativeBillCost(panel, currentGame) - (long)Price * Total(panel));
+    }
+
+    internal static int Available(LawsVotingController panel, int party)
+    {
+        return Math.Min(UnreservedSeats(panel, party), RemainingCash(panel) / Price);
+    }
+
+    internal static bool CanToggleEvidence(LawsVotingController panel, int party)
+    {
+        var game = State();
+        if (game == null || party == (int)game.party || game.deputies[party] <= 0) return false;
+        var invested = (int[])EvidenceInUse.GetValue(panel);
+        return invested[party] > 0 || game.parties[party].evidence >= 20;
     }
 
     internal static int Plan(LawsVotingController panel, int party, int num)
@@ -99,6 +118,13 @@ internal static class LegislativeBribery
     {
         if (!CanPlan(panel)) return;
         Array.Clear(planned, 0, planned.Length);
+        RefreshForecast(panel);
+    }
+
+    internal static void ClearParty(LawsVotingController panel, int party)
+    {
+        if (!CanPlan(panel) || Planned(panel, party) == 0) return;
+        planned[party] = 0;
         RefreshForecast(panel);
     }
 
@@ -123,15 +149,21 @@ internal static class LegislativeBribery
         Prepare(panel, game);
         int total = game.deputies[party];
         nativeYes[party] = Math.Max(0, Math.Min(total, yes));
-        return yes + Math.Min(planned[party], total - nativeYes[party]);
+        int effective = Math.Min(planned[party], total - nativeYes[party]);
+        // Other changes in the sitting can make a reserved vote unnecessary.
+        // Release only that party's overlap and charge only for effective votes.
+        if (!charged) planned[party] = effective;
+        return yes + effective;
     }
 
     internal static bool BeforeButton(LawsVotingController panel, int button)
     {
         if (LegislativeBribeMenu.SuppressNativeInput(panel)) return false;
         if (ReferenceEquals(panel, currentPanel) && charged && button == 2) return false;
+        if (button >= 100 && button <= 106 && LegislativeBribeMenu.SelectPartyCard(panel, button - 100))
+            return false;
         if (Total(panel) == 0 || charged) return true;
-        if (button == 5 || button >= 100 && button <= 106)
+        if (button == 5)
             Array.Clear(planned, 0, planned.Length);
         else if (button >= 1000 && button < 20000)
         {

@@ -21,6 +21,7 @@ internal static class LegislativeBribeMenu
     private static Button one;
     private static Button five;
     private static Text fiveLabel;
+    private static Button clearParty;
     private static Button clear;
     private static int target;
     private static int language;
@@ -73,11 +74,13 @@ internal static class LegislativeBribeMenu
         partyPlates = new Image[PartyCount];
         AddParties(font);
         targetLabel = Label(Box("SelectedParty", body, .055f, .184f, .947f, .246f), font, "", 15, TextAnchor.MiddleLeft);
-        one = AddButton(Box("PlanOne", body, .055f, .098f, .33f, .175f), font,
+        one = AddButton(Box("PlanOne", body, .055f, .098f, .25f, .175f), font,
             Wording("加 1 票", "Add 1", "+1 голос"), AddOne, out spare, 15);
-        five = AddButton(Box("PlanFive", body, .35f, .098f, .632f, .175f), font,
+        five = AddButton(Box("PlanFive", body, .27f, .098f, .465f, .175f), font,
             "", AddFive, out fiveLabel, 15);
-        clear = AddButton(Box("ClearBribes", body, .65f, .098f, .947f, .175f), font,
+        clearParty = AddButton(Box("ClearPartyBribes", body, .485f, .098f, .717f, .175f), font,
+            Wording("撤回该党", "Clear party", "Снять у партии"), ClearSelectedParty, out spare, 15);
+        clear = AddButton(Box("ClearBribes", body, .737f, .098f, .947f, .175f), font,
             Wording("清空", "Clear", "Очистить"), Clear, out spare, 15);
         summary = Label(Box("Summary", body, .055f, .014f, .947f, .088f), font, "", 15, TextAnchor.MiddleLeft);
         body.gameObject.SetActive(false);
@@ -113,29 +116,55 @@ internal static class LegislativeBribeMenu
         if (!body.gameObject.activeSelf) return;
 
         var native = GlobalScript.inst.gameState;
+        int remaining = LegislativeBribery.RemainingCash(panel);
+        int affordable = remaining / LegislativeBribery.Price;
         int available = 0;
         for (int party = 0; party < PartyCount; party++)
         {
             if (partyButtons[party] == null) continue;
             bool seated = native.deputies[party] > 0;
             int planned = LegislativeBribery.Planned(panel, party);
-            int left = LegislativeBribery.Available(panel, party);
-            partyButtons[party].interactable = seated && (left > 0 || planned > 0);
+            int open = LegislativeBribery.UnreservedSeats(panel, party);
+            int left = Mathf.Min(open, affordable);
+            partyButtons[party].interactable = seated;
             partyPlates[party].color = party == target ? ColorSelected() : ColorButton();
-            partyLabels[party].text = PartyName(party) + "  " +
-                (seated ? string.Format(Wording("已选 {0} · 可加 {1}", "{0} set · {1} more", "{0} выбрано · ещё {1}"),
-                    planned, left) : Wording("无议席", "No seats", "Нет мест"));
+            partyLabels[party].text = PartyName(party) + "  " + PartyStatus(seated, planned, open, left);
             if (party == target) available = left;
         }
         targetLabel.text = target < 0
-            ? Wording("选择目标政党", "Choose a party", "Выберите партию") : PartyName(target);
+            ? Wording("点击党名或左侧党徽切换", "Select a party name or emblem", "Выберите название или эмблему")
+            : PartyName(target);
         one.interactable = available > 0;
         five.interactable = available > 1;
         int bulk = Mathf.Max(1, Mathf.Min(5, available));
         fiveLabel.text = string.Format(Wording("加 {0} 票", "Add {0}", "+{0} голосов"), bulk);
+        clearParty.interactable = target >= 0 && LegislativeBribery.Planned(panel, target) > 0;
         clear.interactable = total > 0;
-        summary.text = string.Format(Wording("已选 {0} 票 · 共 {1}", "{0} votes · total {1}", "Голосов: {0} · итого {1}"),
-            total, Cash((long)total * LegislativeBribery.Price));
+        summary.text = string.Format(Wording("已选 {0} 票 · 共 {1} · 扣除提案费后可用 {2}",
+            "{0} votes · total {1} · {2} left after bill cost",
+            "Голосов: {0} · итого {1} · после взноса {2}"), total, Cash((long)total * LegislativeBribery.Price), Cash(remaining));
+    }
+
+    private static string PartyStatus(bool seated, int planned, int open, int available)
+    {
+        if (!seated) return Wording("无议席", "No seats", "Нет мест");
+        if (open == 0 && planned == 0) return Wording("已全赞成", "All in favor", "Все за");
+        string left = open == 0 ? Wording("席位已满", "No votes left", "Нет голосов")
+            : available == 0 ? Wording("余额不足", "Low funds", "Мало средств")
+            : string.Format(Wording("可加 {0}", "{0} more", "ещё {0}"), available);
+        return string.Format(Wording("已选 {0} · {1}", "{0} set · {1}", "{0} выбрано · {1}"), planned, left);
+    }
+
+    internal static bool SelectPartyCard(LawsVotingController panel, int party)
+    {
+        if (panel == null || owner != panel || root == null || !root.activeInHierarchy ||
+            partyButtons[party] == null || !LegislativeBribery.CanPlan(panel)) return false;
+        if (!body.gameObject.activeSelf &&
+            (LegislativeBribery.Total(panel) == 0 || LegislativeBribery.CanToggleEvidence(panel, party))) return false;
+
+        body.gameObject.SetActive(true);
+        Pick(party);
+        return true;
     }
 
     internal static bool SuppressNativeInput(LawsVotingController panel)
@@ -181,6 +210,13 @@ internal static class LegislativeBribeMenu
     {
         if (owner == null) return;
         LegislativeBribery.Clear(owner);
+        Refresh(owner);
+    }
+
+    private static void ClearSelectedParty()
+    {
+        if (owner == null || target < 0) return;
+        LegislativeBribery.ClearParty(owner, target);
         Refresh(owner);
     }
 
