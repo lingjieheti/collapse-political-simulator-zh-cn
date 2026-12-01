@@ -2,7 +2,7 @@
 
 适用于 Windows Steam **Build 24949409**（App 990260）。安装器用玩家本机的游戏和工坊汉化生成资源，逐行应用校订，并对整套中文文本处理断行和排版。字体使用仓库提供的 Nostal UI SC 常规与半粗两个字重。
 
-同一个安装包包含汉化、可选玩家收益倍率和多党贿赂。开新局时可在难度页设定倍率。表决前可在「贿赂议员」里给多个政党预约，批量按钮一次最多预约 10 票，提交表决时每票扣 5.0 党内资金。[本版修订与实测](COMMUNITY-1.3.15.md)
+教育改革可在选择前悬停比较当次支出、政策名称和每月效果。安装包也包含可选玩家收益倍率和多党贿赂。开局可在难度页设定倍率，表决前可以给多个政党分别预约选票，每票花费 5.0 党内资金。[本版修订与实测](COMMUNITY-1.3.16.md) · [议会贿赂](COMMUNITY-1.3.15.md)
 
 ## 安装与还原
 
@@ -70,6 +70,6 @@ v1.2.6 更新顶部状态栏、预算详情及事件选项的悬停说明，也�
 
 底包为云中雾中雨中雪的《简体中文优化版 3.1.0.1》，工坊物品 3771481708。上游注明其基于《简体中文本地化》修订。安装器仅在本机读取所需的七张文本表，仓库提交的是差分、排版规则和安装程序。[优化版工坊页](https://steamcommunity.com/sharedfiles/filedetails/?id=3771481708) · [clovem 的基础汉化](https://steamcommunity.com/sharedfiles/filedetails/?id=3727094112)
 
-原作由 Nostalgames 开发和发行。字体的作者与授权请见仓库 `fonts` 下的 OFL 文档。Collapse 专用字体差分在安装时为两个字重添加四个场景符号：✖、☑、☈、֍。前三个轮廓来自 Noto Sans Symbols 2，后一个来自 Noto Sans Armenian，详见本目录的两份 OFL 许可。[游戏商店页](https://store.steampowered.com/app/990260/Collapse_A_Political_Simulator/) · [Noto Symbols](https://github.com/notofonts/symbols) · [Noto Armenian](https://github.com/notofonts/armenian)
+原作由 Nostalgames 开发和发行。字体的作者与授权请见仓库 `fonts` 下的 OFL 文档。安装程序为两个字重补入九个场景符号。✖、☑、☈、☐、✔、✘、➤ 来自 Noto Sans Symbols 2，☓ 来自 Noto Sans Symbols，֍ 来自 Noto Sans Armenian。两套 Symbols 字体共用本目录的 `OFL-Symbols2.txt`，Armenian 字体的授权见 `OFL-Armenian.txt`。[游戏商店页](https://store.steampowered.com/app/990260/Collapse_A_Political_Simulator/) · [Noto Symbols](https://github.com/notofonts/symbols) · [Noto Armenian](https://github.com/notofonts/armenian)
 
 保存列表和设置的显示修订在玩家本地编译，需要 Windows 自带的 .NET Framework 4 编译组件。安装器使用随包提供的 Mono.Cecil 0.11.6，先校验 Steam 原件和构建组件，再核验生成结果。发布版包括适配源码、官方 NuGet 包和 MIT 许可证。[Mono.Cecil 项目](https://github.com/jbevain/cecil) · [NuGet 发行包](https://www.nuget.org/packages/Mono.Cecil/0.11.6)

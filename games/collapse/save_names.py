@@ -9,9 +9,10 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
-LOCALIZED = '02f3849c3288db16d5cad1133ab0ec71ec0dce0efe504b177ab2453ae77ab1e5'
-PATCHED = 'b9bd4c53232dbc6e6a7da8f503d64bad86f9123629c2f1d48cda440617a18f97'
+LOCALIZED = 'c3344a7c4873fc913edad9c1e5c16d63415d1cf9702608257ae3e2ea4a9691bc'
+PATCHED = 'f5bb4e6ad9641a0fd4b9d2e681e867dfa86f7a89be6f984e88cbfeb117563bd0'
 LEGACY_GAIN_ASSEMBLIES = {
+    'b9bd4c53232dbc6e6a7da8f503d64bad86f9123629c2f1d48cda440617a18f97',  # v1.3.15
     '1b55ee56e56f2e6949ae2c301b07c364911e2a74278931171ed08e78cf2bb83b',  # v1.3.14
     '08f9a6d6509d7b80e7d45cd7476f773a0de42cfdb87df4d6b59e607c81225b29',  # v1.3.13
     'a1d9686e5aa96fb66b45b419814c0d441ad2f74781de743a36aad12f0e743518',  # v1.3.12
@@ -64,7 +65,7 @@ def build(original, managed):
              HERE/'CabinetHitTargets.cs', HERE/'TransactionalSaves.cs', HERE/'EventChoiceLayout.cs',
              HERE/'ResearchActionFeedback.cs', HERE/'MinistryShortcutLayout.cs', HERE/'MinistryWizardLayout.cs',
              HERE/'NewspaperTooltip.cs', HERE/'PanelTextLayout.cs', HERE/'PanelActionFeedback.cs', HERE/'MapPanelTooltip.cs',
-             HERE/'FamilyTuition.cs'])
+             HERE/'FamilyTuition.cs', HERE/'EventModifierPreview.cs', HERE/'EventModifierIndex.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
              '/out:'+str(builder), HERE/'BuildSaveNameLayout.cs', HERE/'BuildVotingPanel.cs',
              HERE/'BuildMysticalIntro.cs', HERE/'BuildCurrencyTooltip.cs', HERE/'BuildCampaignVacancies.cs', HERE/'BuildKoreaEvent.cs',
@@ -73,7 +74,7 @@ def build(original, managed):
              HERE/'BuildTransactionalSaves.cs', HERE/'BuildEventChoiceLayout.cs', HERE/'BuildFactionActions.cs',
              HERE/'BuildMinistryShortcuts.cs', HERE/'BuildMinistryWizardLayout.cs', HERE/'BuildNewspaperTooltip.cs',
              HERE/'BuildPanelTextLayout.cs', HERE/'BuildPanelActionFeedback.cs', HERE/'BuildMapPanelTooltip.cs',
-             HERE/'BuildFamilyEventReceipts.cs'])
+             HERE/'BuildFamilyEventReceipts.cs', HERE/'BuildEventModifierPreview.cs'])
         run([builder,source,helper,target,managed,HERE/'display_literals.tsv'])
         out = target.read_bytes()
         localized_hash = hashlib.sha256(out).hexdigest()

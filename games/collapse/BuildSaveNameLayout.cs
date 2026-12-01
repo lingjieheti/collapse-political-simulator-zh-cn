@@ -57,7 +57,9 @@ static partial class BuildSaveNameLayout
             var v = i.Operand as VariableDefinition;
             var jump = i.Operand as Instruction;
             var parameter = i.Operand as ParameterDefinition;
+            var branches = i.Operand as Instruction[];
             map[i].Operand = jump != null ? (object)map[jump] :
+                branches != null ? branches.Select(b => map[b]).ToArray() :
                 v != null ? target.Body.Variables[v.Index] :
                 parameter != null ? target.Parameters[parameter.Index] : ImportOperand(game, i.Operand);
         }
@@ -542,6 +544,7 @@ static partial class BuildSaveNameLayout
             PatchFamilyEventReceipts(game, source, helpers);
             PatchPanelActionFeedback(game, source, helpers);
             PatchMapPanelTooltip(game, source, helpers);
+            PatchEventModifierPreview(game, source, helpers);
             assembly.Write(args[2], new WriterParameters { Timestamp = 0 });
         }
         }

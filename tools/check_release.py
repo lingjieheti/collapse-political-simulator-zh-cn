@@ -106,6 +106,8 @@ def check_collapse_and_fonts(chars):
         with_icons = icons["add_icons"](font, weight)
         after, after_spaces = font_coverage_and_spaces(with_icons)
         require(needed <= after, f"Scene-icon patch lost {weight} text coverage")
+        runtime_symbols = set(map(ord, "✖☑☈֍☐✔☓✘➤"))
+        require(runtime_symbols <= after, f"Scene font lacks a {weight} interface symbol")
         require(0 < after_spaces[0x20] < before_spaces[0x20], f"Chinese line breaks have full {weight} space width")
         require(0x200a in after_spaces and after_spaces[0x20] + after_spaces[0x200a] == before_spaces[0x20],
                 f"Latin word spacing changed in {weight}")

@@ -1,4 +1,4 @@
-"""Add four licensed scene symbols to a verified shared UI font."""
+"""Add the game's interface symbols and wrap spacing to a verified base font."""
 import bz2
 import hashlib
 from pathlib import Path
@@ -6,10 +6,10 @@ import re
 import struct
 
 HASHES = {
-    'Regular': ('132d4b5844b05aa58da690dc4271cea4a3fd4ec45b79630f74b0d57e104e7f57',
-                'b588376e5534ebd0a8218ebad481f1f6dc440badc2044c2f9048b338f09e5ba0'),
-    'Semibold': ('b3ad43d5cb72603709f5efffd1a821db939687bed9c64ab4b31fad98a10e42df',
-                 '32d9be826849b9aed67ca3ab269aec3c59e769d7d2cdf1b047903ebf03e41865'),
+    'Regular': ('f9c6a4b42bdf8fb58aff30929c2c78d9160afa72070fc1ab5b894b62f51c41f7',
+                'e853f4c3ecc659e2c4f09dc8e034a4e7fe1e0bd4a9c8948846465c824d109419'),
+    'Semibold': ('b412223c510dbfeba4fad8dc7bfd421bdb72de885d858529695b0373493a12d3',
+                 'c8400f981b99f7d1456ee3203c73bd1085cb8f330d5c6f1970ac04f3b39cb0a6'),
 }
 
 def add_icons(base, weight):

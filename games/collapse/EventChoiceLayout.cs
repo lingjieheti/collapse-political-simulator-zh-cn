@@ -37,15 +37,12 @@ internal static partial class SaveNameLayout
             hint = "确认已选回应\n" + entries[row].Replace("{0}", " ");
         } else if (answers != null && num >= 0 && num < answers.Length && answers[num] < -1) {
             hint = "当前无法选择此项。";
-            if (panel.opis != null && num < panel.opis.Length && !String.IsNullOrWhiteSpace(panel.opis[num])) {
-                hint += "\n" + panel.opis[num];
-            } else {
-                // Many stock events put the unmet condition in the disabled caption.
-                var entries = fromMod ? LanguageManager.inst.mod_text : LanguageManager.inst.event_text;
-                int row = -answers[num];
-                if (row > 0 && row < entries.Length && !String.IsNullOrWhiteSpace(entries[row]))
-                    hint += "\n" + entries[row].Replace("{0}", " ");
-            }
+            var entries = fromMod ? LanguageManager.inst.mod_text : LanguageManager.inst.event_text;
+            int row = -answers[num];
+            string caption = row > 0 && row < entries.Length ? entries[row] : null;
+            string detail = panel.opis != null && num < panel.opis.Length ? panel.opis[num] : null;
+            if (!String.IsNullOrWhiteSpace(caption)) hint += "\n" + caption.Replace("{0}", " ");
+            if (!String.IsNullOrWhiteSpace(detail) && detail != caption) hint += "\n" + detail;
         } else {
             return false;
         }
