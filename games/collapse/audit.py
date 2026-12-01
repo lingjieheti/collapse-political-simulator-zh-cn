@@ -23,15 +23,29 @@ ENTITIES = (
     (r'\b(?:China|People.s Republic of China)\b', r'Кита[йеяю]|КНР', r'中国|中华|中方|北京|大陆|俄中|中俄|中美|美中'),
     (r'\bHong Kong\b', r'Гонконг', r'香港|港澳'),
     (r'\bMacau\b|\bMacao\b', r'Макао', r'澳门|港澳'),
-    (r'\bRussian Federation\b', r'Российск\w* Федерац', r'俄|莫斯科'),
+    (r'\b(?:Russian Federation|Russia)\b', r'Российск\w* Федерац|\bРосси[яиюей]', r'(?<!白)俄|莫斯科'),
     (r'\bUnited States\b', r'Соедин[её]нн\w* Штат|США', r'美|华盛顿'),
     (r'\bCommonwealth of Independent States\b', r'Содружеств\w* Независим\w* Государств|СНГ', r'独联体|独立国家联合体'),
+    (r'\bBelarus(?:ian)?\b|\bBeloruss?ia\b', r'Беларус|Белорус', r'白俄|白罗斯|明斯克'),
+    (r'\bSlovakia\b|\bSlovak Republic\b', r'Словаки|Словацк', r'(?<!捷克)斯洛伐克|斯方|布拉迪斯拉发'),
+    (r'\bSlovenia\b', r'Словени', r'斯洛文尼亚|卢布尔雅那'),
+    (r'\bCzechoslovakia\b', r'Чехословаки', r'捷克斯洛伐克|捷斯联邦|捷克和斯洛伐克联邦'),
+    (r'\bMold(?:ova|avia)\b', r'Молдав|Молдов', r'摩尔多瓦|摩尔达维亚|基希讷乌'),
+    (r'\bHungary\b', r'Венгри', r'匈牙利|匈方|布达佩斯'),
+    (r'\bRomania\b', r'Румыни', r'罗马尼亚|罗方|布加勒斯特'),
+    (r'\bPoland\b', r'Польш', r'波兰|波方|华沙'),
+    (r'\bUkraine\b', r'Украин', r'乌克兰|乌方|乌军|俄乌|乌俄|基辅'),
+    (r'\bSerbia\b', r'Серби', r'塞尔维亚|塞方|塞族|贝尔格莱德'),
+    (r'\bIraq\b', r'Ирак', r'伊拉克|伊方|巴格达'),
 )
+
+COUNTRY_PATTERNS = tuple((re.compile(en, re.I), re.compile(ru, re.I), re.compile(zh))
+                         for en, ru, zh in ENTITIES)
 
 def missing_entity(en, ru, zh):
     target = compact(zh)
-    return any(re.search(e, en, re.I) and re.search(r, ru, re.I) and not re.search(z, target)
-               for e, r, z in ENTITIES)
+    return any(e.search(en) and r.search(ru) and not z.search(target)
+               for e, r, z in COUNTRY_PATTERNS)
 
 def read_tables(game, workshop):
     source = game/collapse.ASSET
@@ -134,7 +148,10 @@ def audit(tables):
             else:
                 if '{0}' in zh and '{0}' not in en and '{0}' not in ru:
                     candidates['extra_zero_field'].append(ref)
-                if field_set(ru if family else en)!=field_set(zh):
+                # These two ministry actions format four arguments at runtime.
+                # The English rows say only "No"; Russian preserves the template.
+                use_russian = family or (key == 'gui_text' and line in (1318, 1325))
+                if field_set(ru if use_russian else en)!=field_set(zh):
                     hard['format_ids_or_specifiers'].append(ref)
             if not rich_ok(zh):
                 hard['rich_text_nesting'].append(ref)
