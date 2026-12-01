@@ -4,7 +4,7 @@ using UnityEngine;
 
 internal static class LegislativeBribery
 {
-    internal const int Price = 100;
+    internal const int Price = 50;
     private const BindingFlags Access = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     private static readonly Type Controller = typeof(LawsVotingController);
     private static readonly FieldInfo PlayerProposal = Controller.GetField("player_propose", Access);

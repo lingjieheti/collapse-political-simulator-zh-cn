@@ -9,6 +9,7 @@ using UnityEngine.UI;
 internal static class LegislativeBribeMenu
 {
     private const int PartyCount = 7;
+    private const int BatchVotes = 10;
     private static LawsVotingController owner;
     private static GameObject root;
     private static RectTransform launcher;
@@ -20,8 +21,8 @@ internal static class LegislativeBribeMenu
     private static Text[] partyLabels;
     private static Image[] partyPlates;
     private static Button one;
-    private static Button five;
-    private static Text fiveLabel;
+    private static Button batch;
+    private static Text batchLabel;
     private static Button clearParty;
     private static Button clear;
     private static int target;
@@ -77,8 +78,8 @@ internal static class LegislativeBribeMenu
         targetLabel = Label(Box("SelectedParty", body, .055f, .184f, .947f, .246f), font, "", 15, TextAnchor.MiddleLeft);
         one = AddButton(Box("PlanOne", body, .055f, .098f, .25f, .175f), font,
             Wording("加 1 票", "Add 1", "+1 голос"), AddOne, out spare, 15);
-        five = AddButton(Box("PlanFive", body, .27f, .098f, .465f, .175f), font,
-            "", AddFive, out fiveLabel, 15);
+        batch = AddButton(Box("PlanBatch", body, .27f, .098f, .465f, .175f), font,
+            "", AddBatch, out batchLabel, 15);
         clearParty = AddButton(Box("ClearPartyBribes", body, .485f, .098f, .717f, .175f), font,
             Wording("撤回该党", "Clear party", "Снять у партии"), ClearSelectedParty, out spare, 15);
         clear = AddButton(Box("ClearBribes", body, .737f, .098f, .947f, .175f), font,
@@ -138,9 +139,9 @@ internal static class LegislativeBribeMenu
             ? Wording("点击党名或左侧党徽切换", "Select a party name or emblem", "Выберите название или эмблему")
             : PartyName(target);
         one.interactable = available > 0;
-        five.interactable = available > 1;
-        int bulk = Mathf.Max(1, Mathf.Min(5, available));
-        fiveLabel.text = string.Format(Wording("加 {0} 票", "Add {0}", "+{0} голосов"), bulk);
+        batch.interactable = available > 1;
+        int bulk = Mathf.Max(1, Mathf.Min(BatchVotes, available));
+        batchLabel.text = string.Format(Wording("加 {0} 票", "Add {0}", "+{0} голосов"), bulk);
         clearParty.interactable = target >= 0 && LegislativeBribery.Planned(panel, target) > 0;
         clear.interactable = total > 0;
         summary.text = string.Format(Wording("已选 {0} 票 · 共 {1} · 扣除提案费后可用 {2}",
@@ -271,7 +272,7 @@ internal static class LegislativeBribeMenu
     }
 
     private static void AddOne() { Plan(1); }
-    private static void AddFive() { Plan(5); }
+    private static void AddBatch() { Plan(BatchVotes); }
 
     private static void Plan(int count)
     {
