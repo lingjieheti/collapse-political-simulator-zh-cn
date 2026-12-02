@@ -33,7 +33,25 @@ class CommunityRegressions(unittest.TestCase):
         self.assertEqual(len(traits), 20)
         self.assertIn('贫困阶层支持率 +0.4', interface[778])
         self.assertIn('中间阶层支持率 +0.4', interface[778])
-        self.assertEqual(interface[761].count('{0}'), 2)
+        # The nomination ballot displays this tooltip verbatim. The monthly
+        # income is conditional on the office of prime minister.
+        self.assertNotIn('{0}', interface[761])
+        self.assertIn('本党出任总理', interface[761])
+        self.assertIn('+5.0', interface[761])
+
+    def test_officeholder_monthly_values_and_recipients(self):
+        rows = self.rows['gui_text']
+        self.assertIn('西部地区犯罪率 −2.5', rows[762])
+        self.assertNotIn('各地区犯罪率', rows[762])
+        self.assertIn('全国卡特尔协会的关系 −2.5', rows[766])
+        self.assertIn('依赖度', rows[763])
+        self.assertIn('依赖度', rows[772])
+        self.assertIn('犯罪率 −0.4', rows[775])
+        self.assertIn('内阁各职位的效率 −0.3', rows[778])
+        self.assertIn('关系各 +2.0', rows[779])
+        for n in (1575, 1576, 1579, 1580, 1585, 1586):
+            self.assertIn('社会发展', self.rows['system_text'][n])
+            self.assertIn('文体与教育', self.rows['system_text'][n])
 
     def test_coalition_action_boundaries(self):
         rows = self.rows['gui_text']
