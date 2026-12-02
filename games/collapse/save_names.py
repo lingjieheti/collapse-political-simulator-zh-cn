@@ -9,9 +9,10 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
-LOCALIZED = 'c79d116d8c683e38ba0531248de54baa165110560065fcb5ce7f4bed3076ddf2'
-PATCHED = '828019ecf1936ed982d0a7ed4988897a3bb45fccf86b2824927de089023cc701'
+LOCALIZED = 'df5830e05173f308e7c7d09fd1407254082a7ab7a37c19382a017ed9e0e7333f'
+PATCHED = '7e9270db3730b3027eeabb63e4281a35e1a028e881a1318112e1e1d02b8d5ff5'
 LEGACY_GAIN_ASSEMBLIES = {
+    '828019ecf1936ed982d0a7ed4988897a3bb45fccf86b2824927de089023cc701',  # v1.3.17
     'f5bb4e6ad9641a0fd4b9d2e681e867dfa86f7a89be6f984e88cbfeb117563bd0',  # v1.3.16
     'b9bd4c53232dbc6e6a7da8f503d64bad86f9123629c2f1d48cda440617a18f97',  # v1.3.15
     '1b55ee56e56f2e6949ae2c301b07c364911e2a74278931171ed08e78cf2bb83b',  # v1.3.14
@@ -66,7 +67,8 @@ def build(original, managed):
              HERE/'CabinetHitTargets.cs', HERE/'TransactionalSaves.cs', HERE/'EventChoiceLayout.cs',
              HERE/'ResearchActionFeedback.cs', HERE/'MinistryShortcutLayout.cs', HERE/'MinistryWizardLayout.cs',
              HERE/'NewspaperTooltip.cs', HERE/'PanelTextLayout.cs', HERE/'PanelActionFeedback.cs', HERE/'MapPanelTooltip.cs',
-             HERE/'FamilyTuition.cs', HERE/'EventModifierPreview.cs', HERE/'EventModifierIndex.cs', HERE/'NeighbourNames.cs'])
+             HERE/'FamilyTuition.cs', HERE/'EventModifierPreview.cs', HERE/'EventModifierIndex.cs', HERE/'NeighbourNames.cs',
+             HERE/'RegionActionFeedback.cs', HERE/'RegionProjectActions.cs', HERE/'RegionMembershipBadge.cs', HERE/'RegionMapReadability.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
              '/out:'+str(builder), HERE/'BuildSaveNameLayout.cs', HERE/'BuildVotingPanel.cs',
              HERE/'BuildMysticalIntro.cs', HERE/'BuildCurrencyTooltip.cs', HERE/'BuildCampaignVacancies.cs', HERE/'BuildKoreaEvent.cs',
@@ -75,7 +77,8 @@ def build(original, managed):
              HERE/'BuildTransactionalSaves.cs', HERE/'BuildEventChoiceLayout.cs', HERE/'BuildFactionActions.cs',
              HERE/'BuildMinistryShortcuts.cs', HERE/'BuildMinistryWizardLayout.cs', HERE/'BuildNewspaperTooltip.cs',
              HERE/'BuildPanelTextLayout.cs', HERE/'BuildPanelActionFeedback.cs', HERE/'BuildMapPanelTooltip.cs',
-             HERE/'BuildFamilyEventReceipts.cs', HERE/'BuildEventModifierPreview.cs', HERE/'BuildNeighbourNames.cs'])
+             HERE/'BuildFamilyEventReceipts.cs', HERE/'BuildEventModifierPreview.cs', HERE/'BuildNeighbourNames.cs',
+             HERE/'BuildRegionActionFeedback.cs', HERE/'BuildRegionProjectActions.cs', HERE/'BuildRegionMapReadability.cs'])
         run([builder,source,helper,target,managed,HERE/'display_literals.tsv'])
         out = target.read_bytes()
         localized_hash = hashlib.sha256(out).hexdigest()

@@ -6,6 +6,50 @@ static partial class BuildSaveNameLayout
 {
     static void PatchMapPanelTooltip(ModuleDefinition game, TypeDefinition source, TypeDefinition helpers)
     {
+        var preview = game.GetType("RegionWindowController").Methods.Single(m => m.Name == "ClickEffectsSuffix");
+        var instructions = preview.Body.Instructions;
+        var course = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "SaletianCoursePreview"));
+        var entry = instructions[0];
+        var ilPreview = preview.Body.GetILProcessor();
+        var fallback = Instruction.Create(OpCodes.Pop);
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_1));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Call, course));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Dup));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Brfalse, fallback));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ret));
+        ilPreview.InsertBefore(entry, fallback);
+        // The direct spending actions use whole units for both local statistics,
+        // whereas national party money and coalition costs use tenths.
+        var localStats = instructions.Where(i => i.OpCode == OpCodes.Ldc_I4 &&
+            (Equals(i.Operand, 2733) || Equals(i.Operand, 2734)) &&
+            i.Next.OpCode == OpCodes.Ldelem_Ref && i.Next.Next.Next.OpCode == OpCodes.Ldc_I4_1 &&
+            i.Next.Next.Next.Next.Next.Next.OpCode == OpCodes.Call).ToArray();
+        if (localStats.Length != 6) throw new System.InvalidOperationException("Unknown regional action scales.");
+        foreach (var label in localStats) label.Next.Next.Next.OpCode = OpCodes.Ldc_I4_0;
+        // The district card numbers policies 1 through 6. Only change the
+        // displayed argument. The monthly effect switch still needs its zero-based index.
+        var policyNumber = instructions.Single(i => i.OpCode == OpCodes.Ldc_I4 && Equals(i.Operand, 2721)).Next.Next.Next;
+        if (policyNumber.OpCode != OpCodes.Box || ((TypeReference)policyNumber.Operand).MetadataType != MetadataType.Int32)
+            throw new System.InvalidOperationException("Unknown regional policy display.");
+        ilPreview.InsertBefore(policyNumber, Instruction.Create(OpCodes.Ldc_I4_1));
+        ilPreview.InsertBefore(policyNumber, Instruction.Create(OpCodes.Add));
+        var fixedValue = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "AddRegionDisplayValue"));
+        var authored = instructions.Where(i => i.OpCode == OpCodes.Ldstr &&
+            (Equals(i.Operand, "+1%") || Equals(i.Operand, "+0.8"))).ToArray();
+        if (authored.Length != 3) throw new System.InvalidOperationException("Unknown regional effect values.");
+        foreach (var value in authored) {
+            var call = value.Next;
+            if (call.OpCode != OpCodes.Call || !((MethodReference)call.Operand).Name.Contains("g__Add|"))
+                throw new System.InvalidOperationException("Unknown regional effect formatter.");
+            call.Operand = fixedValue;
+        }
+        // MinistryController displays its treasury in whole units. Each project
+        // deducts 500 from that same field. Other statistics use fixed-point tenths.
+        var cost = instructions.Single(i => i.OpCode == OpCodes.Ldc_I4 && Equals(i.Operand, -500)
+            && Equals(i.Previous.Previous.Operand, 2746));
+        if (cost.Next.OpCode != OpCodes.Ldc_I4_1) throw new System.InvalidOperationException("Unknown project budget scale.");
+        cost.Next.OpCode = OpCodes.Ldc_I4_0;
+        instructions.Single(i => Equals(i.Operand, "\n────────────────\n")).Operand = "\n\n";
         foreach (var name in new[] { "panelTipSource", "panelTipScene", "panelTipFrame", "panelLineWidth", "originalPanelScale", "scaledPanelTip", "panelTipControls", "panelTipCount" }) {
             var field = source.Fields.Single(f => f.Name == name);
             helpers.Fields.Add(new FieldDefinition(name, field.Attributes, ImportType(game, field.FieldType)));

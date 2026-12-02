@@ -32,8 +32,10 @@ class ChineseTypography(unittest.TestCase):
         for n in (580, 581, 582):
             # The map removes an ASCII colon and appends its own.
             self.assertIn(':</color>', edits['gui_text'][n])
-        self.assertIn('{1} 千人', edits['gui_text'][2715])
-        self.assertIn('{2} 千人', edits['gui_text'][2715])
+        population = edits['gui_text'][2715]
+        self.assertEqual(population.count('千人'), 1)
+        self.assertIn('支持者{1}', population)
+        self.assertIn('总人口{2}', population)
         self.assertIn('{1}/{2}', edits['gui_text'][2689])
         for n in (1429, 1432, 1438, 1441, 1486, 1491, 1495, 1500, 1504):
             row = edits['system_text'][n]

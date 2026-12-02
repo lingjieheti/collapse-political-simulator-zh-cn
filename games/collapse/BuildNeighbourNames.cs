@@ -11,6 +11,10 @@ static partial class BuildSaveNameLayout
         CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "SpecialRegionTitle"));
         var special = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "ShowSpecialRegion"));
         var fit = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "FitDomesticRegionStats"));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "RegionProjectCaption"));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "RegionProjectChoiceCaption"));
+        var cards = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "LayoutRegionProjectCards"));
+        var choices = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "LayoutRegionProjectChoices"));
         var flag = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "NeighbourFlagTitle"));
         var badge = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "NeighbourBadgeTitle"));
         var title = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "DrawNeighbourTitle"));
@@ -47,6 +51,13 @@ static partial class BuildSaveNameLayout
         var region = game.GetType("RegionWindowController");
         var sizes = new FieldDefinition("chineseRegionStatSizes", FieldAttributes.Private, new ArrayType(game.TypeSystem.Single));
         region.Fields.Add(sizes);
+        string[] cardFields = { "chineseCardPositions", "chineseCardScales", "chineseCardTextScales", "chineseCardFontSizes" };
+        var nativeLayout = new FieldDefinition[cardFields.Length];
+        for (int i = 0; i < cardFields.Length; i++) {
+            var param = (ByReferenceType)cards.Parameters[i + 1].ParameterType;
+            nativeLayout[i] = new FieldDefinition(cardFields[i], FieldAttributes.Private, param.ElementType);
+            region.Fields.Add(nativeLayout[i]);
+        }
         var tip = region.Methods.Single(m => m.HasBody && m.Body.Instructions.Any(i =>
             i.Operand is MethodReference && ((MethodReference)i.Operand).DeclaringType.Name == "CountryStateTooltip"));
         var build = tip.Body.Instructions.Single(i => i.Operand is MethodReference &&
@@ -84,6 +95,30 @@ static partial class BuildSaveNameLayout
             il.InsertAfter(sizing, Instruction.Create(OpCodes.Ret));
         }
         ExpandShortBranches(panelRepaint);
+
+        // Purchasing/removing a project calls RepaintBuildings directly.
+        // The full repaint can also enable a previously inactive district.
+        foreach (var name in new[] { "Repaint", "RepaintBuildings", "RepaintBuildingsSelect" }) {
+            var method = region.Methods.Single(m => m.Name == name);
+            il = method.Body.GetILProcessor();
+            foreach (var end in method.Body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray()) {
+                end.OpCode = OpCodes.Ldarg_0;
+                var cursor = end;
+                if (name != "RepaintBuildingsSelect") {
+                    foreach (var field in nativeLayout) {
+                        var owner = Instruction.Create(OpCodes.Ldarg_0);
+                        var address = Instruction.Create(OpCodes.Ldflda, field);
+                        il.InsertAfter(cursor, owner);
+                        il.InsertAfter(owner, address);
+                        cursor = address;
+                    }
+                }
+                var apply = Instruction.Create(OpCodes.Call, name == "RepaintBuildingsSelect" ? choices : cards);
+                il.InsertAfter(cursor, apply);
+                il.InsertAfter(apply, Instruction.Create(OpCodes.Ret));
+            }
+            ExpandShortBranches(method);
+        }
 
         var diplomacy = game.GetType("CountryController").Methods.Single(m => m.Name.EndsWith(".OnButtonEnter"));
         var state = diplomacy.Body.Instructions.Single(i => i.Operand is MethodReference &&

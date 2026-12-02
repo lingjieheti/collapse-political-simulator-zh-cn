@@ -11,6 +11,30 @@ internal static partial class SaveNameLayout
     static Collider2D[] panelTipControls;
     static int panelTipCount;
 
+    public static void AddRegionDisplayValue(System.Collections.Generic.List<string> effects, string label,
+        int nativeDelta, bool divideByTen, bool beneficial, string displayValue)
+    {
+        // Three authored entries already contain the entire signed value and unit.
+        effects.Add("<color=" + (beneficial ? "green" : "red") + ">" + label + ": " + displayValue + "</color>");
+    }
+
+    public static string SaletianCoursePreview(int button)
+    {
+        if (button < 30 || button > 35 || !ChineseHud()) return null;
+        // These are alternative monthly policies in GameUtils. The two foreign
+        // country values are dependence (Foreigner.data_Zavisim), measured in tenths.
+        string effects;
+        switch (button) {
+        case 30: effects = "当地生活水平 +1。\n若我国对俄、美的依赖度至少有一项不高于99，两项各 +0.5，当地对我国的依赖度 +1。"; break;
+        case 31: effects = "若当地生活水平高于0，生活水平 −1，当地对我国的依赖度 +1。"; break;
+        case 32: effects = "若当地忠诚度高于0，且少数民族人口占比超过50%，少数民族人口占比 −1 个百分点，忠诚度 −2 个百分点。"; break;
+        case 33: effects = "若当地对我国的依赖度和忠诚度都高于0，两项各 −1，本党行政资源 +7.0。"; break;
+        case 34: effects = "我国对俄罗斯的依赖度 +2.5，当地对我国的依赖度 +1，当地忠诚度 +1 个百分点。"; break;
+        default: effects = "我国对美国的依赖度 +2.5，当地对我国的依赖度 +1，当地忠诚度 +1 个百分点。"; break;
+        }
+        return "\n\n<color=#FF6600>采用后的每月效果</color>\n" + effects;
+    }
+
     public static void AnchorPanelTip(Component button)
     {
         int scene = button.gameObject.scene.buildIndex;
@@ -211,7 +235,14 @@ internal static partial class SaveNameLayout
         if (!background) return;
         var bounds = background.bounds;
         bounds.Encapsulate(tip.textMesh.GetComponent<Renderer>().bounds);
-        Rect box = PanelTipRect(bounds), owner = PanelTipRect(source.bounds);
+        var ownerBounds = source.bounds;
+        var modeButton = source.GetComponent<MapButtonScript>();
+        if (modeButton && ChineseVoting() && modeButton.controller && modeButton.controller.controller) {
+            var caption = modeButton.controller.controller.desc_text;
+            if (caption && caption.gameObject.activeInHierarchy)
+                ownerBounds.Encapsulate(caption.GetComponent<Renderer>().bounds);
+        }
+        Rect box = PanelTipRect(bounds), owner = PanelTipRect(ownerBounds);
         float halfH = camera.orthographicSize, halfW = halfH * camera.aspect, gap = halfH * .018f;
         var center = camera.transform.position;
         Rect view = Rect.MinMaxRect(center.x - halfW + gap, center.y - halfH + gap, center.x + halfW - gap, center.y + halfH - gap);

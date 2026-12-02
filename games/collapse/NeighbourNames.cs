@@ -82,8 +82,20 @@ internal static partial class SaveNameLayout
         if (!panel.regime || !panel.agression || !panel.loyalty) return;
         // The native tooltip maps every value >= 100 to "no regional focus".
         // Its label, however, adds one to the sentinel just like a real choice.
-        if (panel.region < 5 && GlobalScript.inst.gameState.regions[panel.region].data[7] >= 100)
-            panel.loyalty.text = "未选";
+        var state = GlobalScript.inst.gameState;
+        System.DateTime election;
+        if (panel.region < 5) {
+            // Ordinary regions show the party sprite here. The native repaint
+            // can leave the previous special region's party initial atop it.
+            panel.regime.text = "";
+            if (state.regions[panel.region].data[7] >= 100) panel.loyalty.text = "未选";
+            election = state.next_elections;
+        } else {
+            // This cell is a percentage, not the one-based focus selector.
+            panel.loyalty.text = state.dmz[1] + "%";
+            election = new System.DateTime(state.somethings[8], 3, 1);
+        }
+        if (panel.date) panel.date.text = election.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var labels = new[] { panel.regime, panel.agression, panel.loyalty };
         if (original == null)
             original = new[] { labels[0].characterSize, labels[1].characterSize, labels[2].characterSize };
@@ -108,6 +120,85 @@ internal static partial class SaveNameLayout
         if (string.IsNullOrEmpty(description)) return title;
         int newline = description.IndexOf('\n');
         return newline < 0 ? title : title + description.Substring(newline);
+    }
+
+    static string RegionProjectCaption(string text)
+    {
+        // Slot names have discretionary word spaces and line breaks from the
+        // source table. The selector has a separate second line for the price.
+        return string.IsNullOrEmpty(text) ? "" : text.Replace(" ", "").Replace("\r", "").Replace("\n", "").Trim();
+    }
+
+    static string RegionProjectChoiceCaption(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        string[] lines = text.Trim().Split('\n');
+        return lines.Length == 2 ? RegionProjectCaption(lines[0]) + "  ·  " + RegionProjectCaption(lines[1]) : text;
+    }
+
+    public static void LayoutRegionProjectCards(RegionWindowController panel, ref Vector3[] positions,
+        ref Vector3[] scales, ref Vector3[] textScales, ref float[] sizes)
+    {
+        var cells = panel.building_cells;
+        if (cells == null || cells.Length == 0) return;
+        bool domestic = !panel.neighbor && panel.region >= 0 && panel.region < 5 && ChineseHud();
+        if (!domestic && positions == null) return;
+        var frame = panel.GetComponent<SpriteRenderer>();
+        if (!frame) return;
+        if (positions == null) {
+            for (int i = 0; i < cells.Length; i++)
+                if (!cells[i] || !cells[i].transform.parent || !cells[i].transform.parent.GetComponent<BoxCollider2D>()) return;
+            positions = new Vector3[cells.Length];
+            scales = new Vector3[cells.Length];
+            textScales = new Vector3[cells.Length];
+            sizes = new float[cells.Length];
+            for (int i = 0; i < cells.Length; i++) {
+                var root = cells[i].transform.parent;
+                positions[i] = root.localPosition;
+                scales[i] = root.localScale;
+                textScales[i] = cells[i].transform.localScale;
+                sizes[i] = cells[i].characterSize;
+            }
+        }
+        Bounds paper = frame.bounds;
+        for (int i = 0; i < cells.Length; i++) {
+            var label = cells[i];
+            var root = label.transform.parent;
+            root.localPosition = positions[i];
+            root.localScale = scales[i];
+            label.transform.localScale = textScales[i];
+            label.characterSize = sizes[i];
+            if (!domestic) continue;
+            // The two sprite halves, label and native hit box are one control.
+            // Compress the artwork vertically and keep the characters square.
+            const float vertical = 0.72f;
+            root.localScale = new Vector3(scales[i].x, scales[i].y * vertical, scales[i].z);
+            label.transform.localScale = new Vector3(textScales[i].x, textScales[i].y / vertical, textScales[i].z);
+            var at = root.position;
+            at.y = paper.max.y - paper.size.y * 0.117f;
+            root.position = at;
+            label.text = RegionProjectCaption(label.text);
+            var hit = root.GetComponent<BoxCollider2D>();
+            var size = label.GetComponent<Renderer>().bounds.size;
+            // Transform the authored hit rectangle directly. Physics bounds can
+            // still describe the previous control until the next fixed update.
+            float width = root.TransformVector(Vector3.right * hit.size.x).magnitude;
+            float height = root.TransformVector(Vector3.up * hit.size.y).magnitude;
+            if (size.x > 0f && size.y > 0f)
+                label.characterSize *= Mathf.Min(1f, Mathf.Min(width * 0.86f / size.x, height * 0.47f / size.y));
+        }
+        if (!domestic) { positions = null; scales = null; textScales = null; sizes = null; }
+    }
+
+    public static void LayoutRegionProjectChoices(RegionWindowController panel)
+    {
+        if (!ChineseHud() || !panel.buildings_select || !panel.buildings_select.activeSelf) return;
+        foreach (var button in panel.all_buildings) {
+            if (!button) continue;
+            var label = button.GetComponent<TextMesh>();
+            if (!label || string.IsNullOrEmpty(label.text)) continue;
+            label.text = RegionProjectChoiceCaption(label.text);
+        }
     }
 
     public static string NeighbourBadgeTitle(string description, MembershipBadgeHover badge)
@@ -162,12 +253,11 @@ internal static partial class SaveNameLayout
         label.text = title;
         label.characterSize = 0.1f;
         var box = frame.bounds;
-        // The ordinary district panel fills its header with three buildings;
-        // the thin strip above them is the only header space shared by all five.
-        label.transform.position = new Vector3(box.center.x, box.max.y - box.size.y * (domestic ? 0.013f : 0.105f),
+        // Ordinary districts reserve a dedicated row above the project cards.
+        label.transform.position = new Vector3(box.center.x, box.max.y - box.size.y * (domestic ? 0.035f : 0.105f),
             panel.spriteRenderer.transform.position.z - 0.1f);
         var size = ink.bounds.size;
         if (size.x > 0f && size.y > 0f)
-            label.characterSize *= Mathf.Min(box.size.x * 0.78f / size.x, box.size.y * (domestic ? 0.020f : 0.054f) / size.y);
+            label.characterSize *= Mathf.Min(box.size.x * 0.78f / size.x, box.size.y * (domestic ? 0.042f : 0.054f) / size.y);
     }
 }

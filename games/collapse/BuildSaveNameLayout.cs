@@ -545,6 +545,10 @@ static partial class BuildSaveNameLayout
             PatchPanelActionFeedback(game, source, helpers);
             PatchMapPanelTooltip(game, source, helpers);
             PatchNeighbourNames(game, source, helpers);
+            PatchRegionActionFeedback(game, source, helpers);
+            PatchRegionProjectActions(game, source, helpers);
+            PatchRegionMembershipBadge(game, source, helpers);
+            PatchRegionMapReadability(game, source, helpers);
             PatchEventModifierPreview(game, source, helpers);
             assembly.Write(args[2], new WriterParameters { Timestamp = 0 });
         }

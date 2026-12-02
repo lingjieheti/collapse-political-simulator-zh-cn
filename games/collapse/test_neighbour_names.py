@@ -88,6 +88,13 @@ CASES = r'''
         Equal(DiplomacyGroupTip("俄罗斯联邦\n状态", 0), "独立国家联合体（独联体）\n\n俄罗斯联邦\n状态");
         Equal(DiplomacyGroupTip(null, 1).StartsWith("维谢格拉德集团\n"), true);
         Equal(DiplomacyGroupTip(null, 2), null);
+        Equal(RegionProjectCaption("没有 国家\n 项目"), "没有国家项目");
+        Equal(RegionProjectCaption("建设\r\n经济 特区"), "建设经济特区");
+        string item = RegionProjectChoiceCaption("经济 特区\r\n成本： 500\r\n");
+        Equal(item, "经济特区  ·  成本：500");
+        Equal(RegionProjectChoiceCaption(item), item);
+        Equal(RegionProjectChoiceCaption(null), null);
+        Equal(RegionProjectChoiceCaption("项目\n条件\n费用"), "项目\n条件\n费用");
         chinese = false;
         Equal(ShowNeighbourTitle(map, 0), false);
         Equal(ShowSpecialRegion(5, false), false);
@@ -101,7 +108,8 @@ CASES = r'''
 class NeighbourNameTests(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Windows .NET Framework compiler required')
     def test_map_flag_and_diplomacy_names(self):
-        names = ('NeighbourTitle', 'ShowNeighbourTitle', 'SpecialRegionTitle', 'ShowSpecialRegion', 'NeighbourFlagTitle', 'DiplomacyGroupTip')
+        names = ('NeighbourTitle', 'ShowNeighbourTitle', 'SpecialRegionTitle', 'ShowSpecialRegion', 'NeighbourFlagTitle',
+                 'DiplomacyGroupTip', 'RegionProjectCaption', 'RegionProjectChoiceCaption')
         code = STUBS + '\n'.join(method('NeighbourNames.cs', name) for name in names) + CASES
         compiler = Path(os.environ['SystemRoot']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
         with tempfile.TemporaryDirectory() as temp:
