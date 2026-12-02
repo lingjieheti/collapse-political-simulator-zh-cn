@@ -32,6 +32,42 @@ static partial class BuildSaveNameLayout
         invoke.Operand = proposal;
 
         var desc = language.Methods.Single(m => m.Name == "GetModificatorDesc");
+        var tier = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "IndustryDisplayTier"));
+        var divisions = desc.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4 &&
+            (int)i.Operand == 2000 && i.Next.OpCode == OpCodes.Div).ToArray();
+        if (divisions.Length != 3) throw new InvalidDataException("Industry tier formulas changed");
+        foreach (var denominator in divisions)
+            desc.Body.GetILProcessor().InsertAfter(denominator.Next, Instruction.Create(OpCodes.Call, tier));
+        var visible = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "ShowRegionalEcology"));
+        var filter = game.GetType("StatisticModificatorsController").Methods.Single(m => m.Name == "NeedToShow");
+        var stockMembership = filter.Body.Instructions.Single(i => i.Operand is MethodReference &&
+            ((MethodReference)i.Operand).FullName == "System.Boolean ModifierRegistry::InSection(System.Int32,System.Int32)");
+        var returnMembership = stockMembership.Next;
+        if (returnMembership.OpCode != OpCodes.Ret) throw new InvalidDataException("Modifier section filter changed");
+        var filterIl = filter.Body.GetILProcessor();
+        filterIl.InsertBefore(returnMembership, Instruction.Create(OpCodes.Ldarg_1));
+        filterIl.InsertBefore(returnMembership, Instruction.Create(OpCodes.Ldarg_2));
+        filterIl.InsertBefore(returnMembership, Instruction.Create(OpCodes.Call, visible));
+        CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "EcologyEffectValue"));
+        var ecology = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "EcologyDescription"));
+        var state = desc.Body.Variables.Single(v => v.VariableType.FullName == "GameState");
+        var modifies = game.GetType("GameState").Fields.Single(f => f.Name == "modifies");
+        var anchors = desc.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldc_I4 &&
+            ((int)i.Operand == 1630 || (int)i.Operand == 1631)).ToArray();
+        if (anchors.Length != 2) throw new InvalidDataException("Regional ecology templates changed");
+        foreach (var anchor in anchors) {
+            var call = anchor;
+            while (call != null && call.OpCode != OpCodes.Call) call = call.Next;
+            if (call == null || ((MethodReference)call.Operand).FullName !=
+                "System.String System.String::Format(System.String,System.Object[])" || call.Next.OpCode != OpCodes.Ret)
+                throw new InvalidDataException("Regional ecology formatter changed");
+            var insert = desc.Body.GetILProcessor();
+            insert.InsertBefore(call, Instruction.Create(OpCodes.Ldloc, state));
+            insert.InsertBefore(call, Instruction.Create(OpCodes.Ldfld, modifies));
+            insert.InsertBefore(call, Instruction.Create(OpCodes.Ldarg_1));
+            call.Operand = ecology;
+        }
+        ExpandShortBranches(desc);
         var projected = CopyFormatter(game, language, desc);
         projected.Name = "GetProposedModifierDescription";
         projected.Parameters.Add(new ParameterDefinition("projected", ParameterAttributes.None,

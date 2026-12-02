@@ -16,6 +16,13 @@ internal static partial class SaveNameLayout
     static bool chinese;
     public static bool ChineseHud() { return chinese; }
     static void Check(bool ok, string label) { if (!ok) throw new Exception(label); }
+    static string TestEcology(string template, object[] native, int level, int other)
+    {
+        int[] values = new int[120];
+        for (int i = 115; i < 120; i++) values[i] = other;
+        values[115] = level;
+        return EcologyDescription(template, native, values, 115);
+    }
 
     public static int Main()
     {
@@ -38,6 +45,16 @@ internal static partial class SaveNameLayout
         Check(tips.SequenceEqual(costs), "non-Chinese must retain stock hints");
         Check(LockedReformCaption(entries, 2818, 487, 0, tips) == entries[2818], "non-Chinese disabled label");
         chinese = true;
+        const string ecology = "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}";
+        var field = new object[] { 0, "西部", 0, 0, 0, 0, 0, 0 };
+        Check(TestEcology(ecology, field, 650, 650) == "65|西部|+2.25|+1.5|+0.1|+0.1|+0.15|+1.5|+1", "high ecology");
+        Check(TestEcology(ecology, field, 350, 350) == "35|西部|−2.25|−1.5|−0.1|−0.1|−0.15|−1.5|−1", "low ecology");
+        Check(TestEcology(ecology, field, 500, 500) == "50|西部|0|0|0|0|0|0|0", "neutral ecology");
+        Check(TestEcology(ecology, field, 501, 500) == "50.1|西部|+0.015|+0.01|0|0|0|+0.01|0", "ecology precision");
+        Check(TestEcology(ecology, field, 100, 900).EndsWith("|+1"), "power uses all five regions");
+        Check(IndustryDisplayTier(-3) == 0 && IndustryDisplayTier(4) == 4, "industry tier floor");
+        Check(ShowRegionalEcology(false, 115, 8) && !ShowRegionalEcology(false, 114, 8) &&
+            !ShowRegionalEcology(false, 119, 9) && ShowRegionalEcology(true, 114, 8), "regional ecology filter");
         FillEventModifierHints(state, 487, answers, tips);
         for (int i = 0; i < 3; i++) {
             Check(tips[i].StartsWith("教育部一次支出") && tips[i].Contains("月初基础效果"), "cost and effect");

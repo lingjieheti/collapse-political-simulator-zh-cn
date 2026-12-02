@@ -416,6 +416,11 @@ internal static class BuildPlayerGains
             ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType }
                 .Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
+            var regionMultiplier = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "RegionGainHundredths");
+            regionMultiplier.Body = new MethodBody(regionMultiplier);
+            var regionIl = regionMultiplier.Body.GetILProcessor();
+            regionIl.Emit(OpCodes.Call, game.GetType(SettingsType).Methods.Single(m => m.Name == "get_EffectiveMultiplier"));
+            regionIl.Emit(OpCodes.Ret);
             PatchMinistryFunding(game, audit);
             BuildMinistryFunding.CorrectAutoFundingIcon(game, audit);
             BuildMinistryFunding.LabelBudgetProjection(game, audit);

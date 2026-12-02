@@ -145,6 +145,10 @@ def audit(tables):
                 expected = [('5',''), ('0','')] if line == 1761 else [('0','')]
                 if FORMAT.findall(zh) != expected:
                     hard['coalition_format_fields'].append(ref)
+            elif key == 'system_text' and line in (1631, 1632):
+                # EcologyDescription supplies signed, precision-preserving strings.
+                if set(FORMAT.findall(zh)) != {(str(i), '') for i in range(9)} or signed_values(zh):
+                    hard['ecology_format_fields'].append(ref)
             else:
                 if '{0}' in zh and '{0}' not in en and '{0}' not in ru:
                     candidates['extra_zero_field'].append(ref)

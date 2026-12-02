@@ -3,6 +3,39 @@ using System.Text.RegularExpressions;
 
 internal static partial class SaveNameLayout
 {
+    internal static string EcologyEffectValue(decimal value)
+    {
+        return value.ToString("+0.###;−0.###;0", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public static bool ShowRegionalEcology(bool native, int id, int section)
+    {
+        return native || (section == 8 && id >= 115 && id <= 119 && ChineseHud());
+    }
+
+    public static int IndustryDisplayTier(int tier)
+    {
+        return tier < 0 && ChineseHud() ? 0 : tier;
+    }
+
+    public static string EcologyDescription(string template, object[] native, int[] values, int id)
+    {
+        if (!ChineseHud()) return String.Format(template, native);
+        int raw = values[id];
+        int delta = raw - 500;
+        // Monthly welfare and population use integer division towards zero.
+        // Small business receives a fraction of adjusted cooperative output.
+        decimal cooperativeRate = delta / 100m;
+        int average = 0;
+        for (int i = 115; i <= 119; i++) average += values[i];
+        int nationalPowerRate = (average / 5 - 500) / 150;
+        return String.Format(System.Globalization.CultureInfo.InvariantCulture, template,
+            raw / 10m, native[1], EcologyEffectValue(cooperativeRate * 1.5m),
+            EcologyEffectValue(cooperativeRate), EcologyEffectValue((delta / 100) / 10m),
+            EcologyEffectValue((delta / 150) / 10m), EcologyEffectValue((delta / 50) / 20m),
+            EcologyEffectValue(cooperativeRate), EcologyEffectValue(nationalPowerRate));
+    }
+
     // The builder routes this call to a copy of the game's name formatter.
     // Its lookups read the proposed value without writing to the real game.
     static string PreviewModifierName(LanguageManager language, int id, int proposed)

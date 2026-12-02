@@ -21,18 +21,38 @@ internal static partial class SaveNameLayout
     public static string SaletianCoursePreview(int button)
     {
         if (button < 30 || button > 35 || !ChineseHud()) return null;
+        var s = GlobalScript.inst.gameState;
+        int selected = button - 30;
+        int effective = s.dmz[6] > 0 ? 0 : selected;
+        // The monthly tick may reset the course and then allow an AI-led
+        // national government to choose its own before any effects are applied.
+        int law = s.laws[19];
+        int leader = law < 2 ? s.prez_num : s.ministers[0].owner;
+        if (law == 2 && leader != s.prez_num) leader = -1;
+        if (leader >= 0 && leader < s.parties.Length && leader != (int)s.party) {
+            switch (leader) {
+            case 0: case 5: effective = 3; break;
+            case 1: effective = 1; break;
+            case 2: effective = 5; break;
+            case 3: effective = 0; break;
+            case 4: effective = 2; break;
+            case 6: effective = 4; break;
+            }
+        }
         // These are alternative monthly policies in GameUtils. The two foreign
         // country values are dependence (Foreigner.data_Zavisim), measured in tenths.
         string effects;
-        switch (button) {
+        switch (effective + 30) {
         case 30: effects = "当地生活水平 +1。\n若我国对俄、美的依赖度至少有一项不高于99，两项各 +0.5，当地对我国的依赖度 +1。"; break;
         case 31: effects = "若当地生活水平高于0，生活水平 −1，当地对我国的依赖度 +1。"; break;
         case 32: effects = "若当地忠诚度高于0，且少数民族人口占比超过50%，少数民族人口占比 −1 个百分点，忠诚度 −2 个百分点。"; break;
-        case 33: effects = "若当地对我国的依赖度和忠诚度都高于0，两项各 −1，本党行政资源 +7.0。"; break;
+        case 33: effects = "若当地对我国的依赖度和忠诚度都高于0，两项各 −1，本党行政资源 " + RegionSigned(RegionGain(70), true) + "。"; break;
         case 34: effects = "我国对俄罗斯的依赖度 +2.5，当地对我国的依赖度 +1，当地忠诚度 +1 个百分点。"; break;
         default: effects = "我国对美国的依赖度 +2.5，当地对我国的依赖度 +1，当地忠诚度 +1 个百分点。"; break;
         }
-        return "\n\n<color=#FF6600>采用后的每月效果</color>\n" + effects;
+        string overrideText = effective == selected ? "" :
+            "按当前地区地位和执政格局，结算时将改行第" + (effective + 1) + "项方针。\n";
+        return "\n\n<color=#703746>按当前局势的每月基础变化</color>\n" + overrideText + effects;
     }
 
     public static void AnchorPanelTip(Component button)

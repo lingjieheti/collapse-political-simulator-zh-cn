@@ -8,9 +8,23 @@ static partial class BuildSaveNameLayout
     {
         var preview = game.GetType("RegionWindowController").Methods.Single(m => m.Name == "ClickEffectsSuffix");
         var instructions = preview.Body.Instructions;
+        foreach (var name in new[] { "RegionGainHundredths", "RegionGain", "RegionNumber", "RegionSigned", "RegionBoundedChange",
+                                     "RegionCoalitionPreview", "RegionLocalAction", "RegionFactionSettlement", "RegionProjectMonth" })
+            CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == name));
+        var settlement = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "RegionSettlementPreview"));
         var course = CopyFormatter(game, helpers, source.Methods.Single(m => m.Name == "SaletianCoursePreview"));
         var entry = instructions[0];
         var ilPreview = preview.Body.GetILProcessor();
+        var native = Instruction.Create(OpCodes.Pop);
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_0));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_1));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_0));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldfld, preview.DeclaringType.Fields.Single(f => f.Name == "displayed_buildings_select")));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Call, settlement));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Dup));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Brfalse, native));
+        ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ret));
+        ilPreview.InsertBefore(entry, native);
         var fallback = Instruction.Create(OpCodes.Pop);
         ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Ldarg_1));
         ilPreview.InsertBefore(entry, Instruction.Create(OpCodes.Call, course));
