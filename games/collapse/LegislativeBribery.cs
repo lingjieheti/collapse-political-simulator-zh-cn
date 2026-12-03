@@ -150,7 +150,8 @@ internal static class LegislativeBribery
 
     internal static int AddPaidVotes(int yes, LawsVotingController panel, GameState game, int party)
     {
-        if (!IsPlayerDraft(panel, game) || party == (int)game.party) return yes;
+        if (!IsPlayerDraft(panel, game) || party == (int)game.party)
+            return OppositionBribery.CountAfterBribe(yes, panel, game, party);
         Prepare(panel, game);
         int total = game.deputies[party];
         nativeYes[party] = Math.Max(0, Math.Min(total, yes));
@@ -163,7 +164,7 @@ internal static class LegislativeBribery
 
     internal static bool BeforeButton(LawsVotingController panel, int button)
     {
-        if (LegislativeBribeMenu.SuppressNativeInput(panel)) return false;
+        if (LegislativeBribeMenu.SuppressNativeInput(panel) || !OppositionBribery.BeforeButton(panel, button)) return false;
         if (ReferenceEquals(panel, currentPanel) && charged && button == 2) return false;
         if (button >= 100 && button <= 106 && LegislativeBribeMenu.SelectPartyCard(panel, button - 100))
             return false;

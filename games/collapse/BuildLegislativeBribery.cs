@@ -16,6 +16,7 @@ internal static class BuildLegislativeBribery
         var panel = game.GetType("LawsVotingController");
         var helper = game.GetType("LegislativeBribery");
         var menu = game.GetType("LegislativeBribeMenu");
+        var opposition = game.GetType("OppositionBribery");
         var count = Method(panel, "CountYesDeputies", 2);
         widenBranches(count);
         var il = count.Body.GetILProcessor();
@@ -44,7 +45,37 @@ internal static class BuildLegislativeBribery
             m.Name == "RepaintSupportChanges" && m.HasParameters))
             HookReturns(repaint, compact, widenBranches);
 
+        var refresh = Method(menu, "Refresh", 1);
+        var repaintParties = Method(panel, "RepaintParties", 0);
+        HookReturns(repaintParties, Method(opposition, "AfterPartyRepaint", 1), widenBranches);
+        HookReturns(repaintParties, refresh, widenBranches);
+        HookReturns(Method(panel, "WindowStateChanged", 0), refresh, widenBranches);
+        var hypothetical = Method(panel, "RepaintHypotheticalShare", 1);
+        widenBranches(hypothetical);
+        il = hypothetical.Body.GetILProcessor();
+        var nativeForecast = hypothetical.Body.Instructions[0];
+        il.InsertBefore(nativeForecast, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(nativeForecast, Instruction.Create(OpCodes.Ldarg_1));
+        il.InsertBefore(nativeForecast, Instruction.Create(OpCodes.Call, Method(opposition, "PaintReservation", 2)));
+        il.InsertBefore(nativeForecast, Instruction.Create(OpCodes.Brfalse, nativeForecast));
+        il.InsertBefore(nativeForecast, Instruction.Create(OpCodes.Ret));
+
+        var veto = Method(panel, "VetoedByAI", 3);
+        widenBranches(veto);
+        il = veto.Body.GetILProcessor();
+        var nativeVeto = veto.Body.Instructions[0];
+        il.InsertBefore(nativeVeto, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(nativeVeto, Instruction.Create(OpCodes.Call, Method(opposition, "SkipRedundantVeto", 1)));
+        il.InsertBefore(nativeVeto, Instruction.Create(OpCodes.Brfalse, nativeVeto));
+        il.InsertBefore(nativeVeto, Instruction.Create(OpCodes.Ldc_I4_0));
+        il.InsertBefore(nativeVeto, Instruction.Create(OpCodes.Ret));
+
         var result = Method(panel, "ProcessResult", 0);
+        widenBranches(result);
+        il = result.Body.GetILProcessor();
+        var nativeResult = result.Body.Instructions[0];
+        il.InsertBefore(nativeResult, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(nativeResult, Instruction.Create(OpCodes.Call, Method(opposition, "BeginResult", 1)));
         var fit = result.Body.Instructions.Last(i => i.OpCode == OpCodes.Call &&
             ((MethodReference)i.Operand).Name == "ApplyVotingLayout");
         if (fit.Previous.OpCode != OpCodes.Ldarg_0)

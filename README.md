@@ -6,7 +6,7 @@
 
 首次安装如缺少社区翻译底包，请保持 Steam 已登录，安装器会请求 Steam 下载。也可手动选择目录。游戏更新后，可点 **核验汉化** 检查当前安装。需要恢复原版时，点击 **还原原版**。
 
-适配 Steam Windows x64 构建 **24949409**。v1.3.21 增加玩家组阁时的贿赂补票。已有存档可以继续使用。安装包包含可选玩家收益倍率和多党贿赂。[本版说明](games/collapse/COMMUNITY-1.3.21.md) · [教育改革预览](games/collapse/COMMUNITY-1.3.16.md) · [玩家收益加成](games/collapse/COMMUNITY-1.3.11.md) · [议会贿赂](games/collapse/COMMUNITY-1.3.15.md)
+适配 Steam Windows x64 构建 **24949409**。v1.3.22 增加玩家对外党法案的贿赂阻止。已有存档可以继续使用。安装包包含可选玩家收益倍率和多党贿赂。[本版说明](games/collapse/COMMUNITY-1.3.22.md) · [教育改革预览](games/collapse/COMMUNITY-1.3.16.md) · [玩家收益加成](games/collapse/COMMUNITY-1.3.11.md) · [议会贿赂](games/collapse/COMMUNITY-1.3.15.md)
 
 [派系页修复前后对照](docs/faction-layout.webp) · [结局页](docs/ending-tabs.webp) · [法律表决](docs/voting-layout.webp) · [游玩与表决测试](games/collapse/COMMUNITY-1.3.0.md) · [外交页](docs/diplomacy-layout.webp) · [人物效果](docs/personality-effects.webp) · [西方基金会说明](docs/foundation-policy.webp) · [顶部悬停提示](docs/hover-tooltips.webp) · [党派与剧本首行对照](docs/party-description.webp) · [存档界面](docs/save-names.webp) · [设置页](docs/settings-zh.webp) · [补丁来源](games/collapse/README.md)
 

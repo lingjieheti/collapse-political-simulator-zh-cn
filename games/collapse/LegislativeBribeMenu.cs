@@ -15,6 +15,9 @@ internal static class LegislativeBribeMenu
     private static RectTransform launcher;
     private static RectTransform body;
     private static Text launcherLabel;
+    private static Button block;
+    private static Text blockLabel;
+    private static Text blockStatus;
     private static Text summary;
     private static Text targetLabel;
     private static Button[] partyButtons;
@@ -42,6 +45,11 @@ internal static class LegislativeBribeMenu
         // Leave the native party rows and the balance card fully visible.
         launcher = Box("OpenBribeMenu", root.transform, .203f, .681f, .308f, .737f);
         AddButton(launcher, font, Wording("贿赂议员", "Bribe votes", "Подкуп"), Toggle, out launcherLabel, 17);
+        OppositionBribery.Reset(panel);
+        block = AddButton(Box("OppositionBlockButton", root.transform, .203f, .681f, .308f, .737f),
+            font, "", ToggleBlock, out blockLabel, 17);
+        blockStatus = Label(Box("OppositionBlockStatus", root.transform, .203f, .605f, .308f, .677f),
+            font, "", 14, TextAnchor.MiddleCenter);
 
         body = Box("LegislativeBribePanel", root.transform, .199f, .135f, .466f, .672f);
         AddImage(body.gameObject, new Color(.19f, .10f, .13f, .995f), true);
@@ -91,8 +99,13 @@ internal static class LegislativeBribeMenu
     {
         if (panel == null || owner != panel || root == null) return;
         bool canPlan = LegislativeBribery.CanPlan(panel);
+        bool canBlock = OppositionBribery.CanOffer(panel);
+        launcher.gameObject.SetActive(canPlan);
         if (!canPlan) body.gameObject.SetActive(false);
-        if (root.activeSelf != canPlan) root.SetActive(canPlan);
+        block.gameObject.SetActive(canBlock);
+        blockStatus.gameObject.SetActive(canBlock);
+        if (root.activeSelf != (canPlan || canBlock)) root.SetActive(canPlan || canBlock);
+        if (canBlock) RefreshBlock(panel);
         if (!canPlan) return;
         int total = LegislativeBribery.Total(panel);
         launcherLabel.text = total > 0
@@ -131,6 +144,38 @@ internal static class LegislativeBribeMenu
             "Голосов: {0} · итого {1} · после взноса {2}"), total, Cash((long)total * LegislativeBribery.Price), Cash(remaining));
     }
 
+    private static void ToggleBlock()
+    {
+        if (PopUpWindowManager.inst != null) PopUpWindowManager.inst.Hide();
+        OppositionBribery.Toggle(owner);
+    }
+
+    private static void RefreshBlock(LawsVotingController panel)
+    {
+        int needed = OppositionBribery.Quote(panel);
+        int reserved = OppositionBribery.Reserved;
+        bool affordable = OppositionBribery.CanAfford(needed);
+        blockLabel.text = reserved > 0 ? Wording("撤回阻止预约", "Cancel reservation", "Отменить резерв")
+            : Wording("贿赂阻止", "Bribe to block", "Заблокировать подкупом");
+        block.interactable = reserved > 0 || affordable;
+        if (reserved > 0 && (needed != reserved || !affordable))
+            blockStatus.text = Wording("报价已变化\n请重新预约", "Quote changed\nReserve again", "Оценка изменилась\nПовторите резерв");
+        else if (needed == OppositionBribery.AlreadyVetoed)
+            blockStatus.text = Wording("预计总统会否决\n可直接投反对", "Presidential veto expected\nVote against", "Ожидается вето\nГолосуйте против");
+        else if (needed == OppositionBribery.NotEnoughVotes)
+            blockStatus.text = Wording("可争取的票数不足", "Too few votes available", "Не хватает доступных голосов");
+        else if (needed == 0)
+            blockStatus.text = Wording("直接投反对即可\n无需花费党费", "Voting against is enough", "Достаточно проголосовать против");
+        else
+        {
+            string quote = reserved > 0 ? Wording("已预约 {0} 票 · {1}", "{0} reserved · {1}", "Резерв: {0} гол. · {1}")
+                : Wording("改投 {0} 票 · {1} 党费", "Flip {0} votes · {1}", "Сменить {0} гол. · {1}");
+            string terms = affordable ? Wording("投反对票时扣党费", "Paid when voting against", "Оплата при голосе против")
+                : Wording("党内资金不足", "Insufficient party funds", "Мало партийных средств");
+            blockStatus.text = string.Format(quote, needed, Cash(OppositionBribery.Cost(needed))) + "\n" + terms;
+        }
+    }
+
     private static string PartyStatus(bool seated, int planned, int open, int available)
     {
         if (!seated) return Wording("无议席", "No seats", "Нет мест");
@@ -159,8 +204,9 @@ internal static class LegislativeBribeMenu
     {
         if (owner != panel || root == null || !root.activeInHierarchy) return false;
         Vector3 mouse = Input.mousePosition;
-        return RectTransformUtility.RectangleContainsScreenPoint(launcher, mouse) ||
-            body.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(body, mouse);
+        return launcher.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(launcher, mouse) ||
+            body.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(body, mouse) ||
+            block.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)block.transform, mouse);
     }
 
     internal static bool SuppressNativeHover(LawsVotingController panel, int button)
@@ -210,7 +256,7 @@ internal static class LegislativeBribeMenu
         }
 
         var balance = panel.playerStat;
-        long paid = LegislativeBribery.PaidCash(panel);
+        long paid = LegislativeBribery.PaidCash(panel) + OppositionBribery.PaidCash(panel);
         if (balance != null && paid > 0)
             balance.text += "\n" + Wording("贿赂支出：", "Bribes paid: ", "Подкуп: ") + Cash(paid);
         CompactVotingLabels(panel);
