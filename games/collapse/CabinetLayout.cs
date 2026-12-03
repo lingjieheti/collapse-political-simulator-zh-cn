@@ -104,9 +104,7 @@ internal static partial class SaveNameLayout
         if (ready) advice = "可以组阁";
         else if (seats == 0) advice = "请移交组阁。";
         else if (majority) advice = "可调整职位分配，\n提高凝聚力。";
-        else if (!CoalitionFormationLogic.CanReachMajority(state,(int)state.party))
-            advice = "无法取得多数，\n请移交组阁。";
-        else advice = "可分配职位\n争取他党支持，\n也可移交组阁。";
+        else advice = "可分配职位\n争取他党支持，\n也可尝试贿赂补票。";
         CabinetNote(panel,terms + "\n\n" + advice);
         SetCabinetButton(CabinetConfirm(panel),"组建政府",ready);
         SetCabinetButton(panel.next_turn_button,"移交组阁",true);

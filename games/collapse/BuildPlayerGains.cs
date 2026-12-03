@@ -13,11 +13,12 @@ internal static class BuildPlayerGains
     private const string FundingType = "MinistryFunding";
     private const string BriberyType = "LegislativeBribery";
     private const string BribeMenuType = "LegislativeBribeMenu";
+    private const string CabinetBriberyType = "CabinetBribery";
 
     private static bool IsHelper(string name)
     {
         return name == SettlementType || name == SettingsType || name == MenuType || name == FundingType ||
-            name == BriberyType || name == BribeMenuType;
+            name == BriberyType || name == BribeMenuType || name == CabinetBriberyType;
     }
 
     private static TypeReference ImportType(ModuleDefinition game, TypeReference type)
@@ -413,7 +414,7 @@ internal static class BuildPlayerGains
         using (var audit = new StreamWriter(args[3]))
         {
             if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
-            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType }
+            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType, CabinetBriberyType }
                 .Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
             var regionMultiplier = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "RegionGainHundredths");
@@ -448,6 +449,7 @@ internal static class BuildPlayerGains
             AddDifficultyMenu(game);
             PatchBalancePercentages(game, helper, audit);
             BuildLegislativeBribery.Apply(game, WidenShortBranches, audit);
+            BuildCabinetBribery.Apply(game, WidenShortBranches);
             foreach (var count in counts.OrderBy(c => c.Key)) Console.WriteLine("{0} {1}", count.Key, count.Value);
             game.Write(args[2], new WriterParameters { Timestamp = 0 });
         }

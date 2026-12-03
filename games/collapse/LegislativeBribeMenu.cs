@@ -35,27 +35,9 @@ internal static class LegislativeBribeMenu
         if (root != null) UnityEngine.Object.Destroy(root);
         owner = panel;
         target = -1;
-        var manager = LanguageManager.inst;
-        language = manager != null && (int)manager.language == 30 ? 2 : 0;
-        if (manager != null && manager.gui_text != null && manager.gui_text.Length > 1563 &&
-            manager.gui_text[1563] != null && manager.gui_text[1563].StartsWith("通过", System.StringComparison.Ordinal))
-            language = 1;
-
-        Scene scene = panel.gameObject.scene;
-        EnsureEventSystem(scene);
-        root = Rectangle("LegislativeBribeCanvas", null);
-        root.SetActive(false);
-        if (root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);
-        var canvas = root.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 50;
-        var scale = root.AddComponent<CanvasScaler>();
-        scale.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scale.referenceResolution = new Vector2(1280f, 720f);
-        scale.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scale.matchWidthOrHeight = 0.5f;
-        root.AddComponent<GraphicRaycaster>();
-        Font font = GetFont(panel);
+        language = InterfaceLanguage();
+        root = CreateCanvas(panel.gameObject.scene, "LegislativeBribeCanvas");
+        Font font = GetFont(panel.playerStat, language);
 
         // Leave the native party rows and the balance card fully visible.
         launcher = Box("OpenBribeMenu", root.transform, .203f, .681f, .308f, .737f);
@@ -300,7 +282,7 @@ internal static class LegislativeBribeMenu
         return LanguageManager.inst.GetPartyName(party, false);
     }
 
-    private static string Cash(long raw)
+    internal static string Cash(long raw)
     {
         return (raw / 10m).ToString("0.0", CultureInfo.InvariantCulture);
     }
@@ -310,9 +292,19 @@ internal static class LegislativeBribeMenu
         return language == 1 ? chinese : language == 2 ? russian : english;
     }
 
-    private static Font GetFont(LawsVotingController panel)
+    internal static int InterfaceLanguage()
     {
-        Font native = panel.playerStat != null ? panel.playerStat.font : null;
+        var manager = LanguageManager.inst;
+        if (manager == null) return 0;
+        if (manager.gui_text != null && manager.gui_text.Length > 1563 &&
+            manager.gui_text[1563] != null && manager.gui_text[1563].StartsWith("通过", System.StringComparison.Ordinal))
+            return 1;
+        return (int)manager.language == 30 ? 2 : 0;
+    }
+
+    internal static Font GetFont(TextMesh nativeLabel, int language)
+    {
+        Font native = nativeLabel != null ? nativeLabel.font : null;
         if (native != null && (language != 1 || native.HasCharacter('贿') && native.HasCharacter('赂')))
             return native;
         if (language == 1)
@@ -322,6 +314,24 @@ internal static class LegislativeBribeMenu
             if (fallbackFont != null) return fallbackFont;
         }
         return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    internal static GameObject CreateCanvas(Scene scene, string name)
+    {
+        EnsureEventSystem(scene);
+        var item = Rectangle(name, null);
+        item.SetActive(false);
+        if (item.scene != scene) SceneManager.MoveGameObjectToScene(item, scene);
+        var canvas = item.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        var scale = item.AddComponent<CanvasScaler>();
+        scale.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scale.referenceResolution = new Vector2(1280f, 720f);
+        scale.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scale.matchWidthOrHeight = 0.5f;
+        item.AddComponent<GraphicRaycaster>();
+        return item;
     }
 
     private static void EnsureEventSystem(Scene scene)
@@ -345,7 +355,7 @@ internal static class LegislativeBribeMenu
         return item;
     }
 
-    private static RectTransform Box(string name, Transform parent, float x, float y, float right, float top)
+    internal static RectTransform Box(string name, Transform parent, float x, float y, float right, float top)
     {
         var rect = (RectTransform)Rectangle(name, parent).transform;
         rect.anchorMin = new Vector2(x, y);
@@ -372,7 +382,7 @@ internal static class LegislativeBribeMenu
         return new Color(.56f, .27f, .21f, 1f);
     }
 
-    private static Button AddButton(RectTransform rect, Font font, string title, UnityAction onClick, out Text text, int size)
+    internal static Button AddButton(RectTransform rect, Font font, string title, UnityAction onClick, out Text text, int size)
     {
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = AddImage(rect.gameObject, ColorButton(), true);
@@ -381,7 +391,7 @@ internal static class LegislativeBribeMenu
         return button;
     }
 
-    private static Text Label(RectTransform rect, Font font, string title, int size, TextAnchor anchor)
+    internal static Text Label(RectTransform rect, Font font, string title, int size, TextAnchor anchor)
     {
         var text = rect.gameObject.AddComponent<Text>();
         text.font = font;

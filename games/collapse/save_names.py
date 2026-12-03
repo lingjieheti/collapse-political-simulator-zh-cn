@@ -9,9 +9,10 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
-LOCALIZED = 'f868ed3bb8cc42557f8f907e072a5bca9bbc7b6e60b9597b24149a1b833d74b9'
-PATCHED = '0f6112a758ae381cd91c1c2ca9734ee38f2fab3e29bcd05ddfc22cb937edfee2'
+LOCALIZED = '5401f594fb412dd69b74dde8d02281e5411666b6d7a1f4d7bd86e99bcd7e71fc'
+PATCHED = '81b33475661760b16b836668c19dcfc1be9d156d66bef84c6eb8c234cf098f26'
 LEGACY_GAIN_ASSEMBLIES = {
+    '0f6112a758ae381cd91c1c2ca9734ee38f2fab3e29bcd05ddfc22cb937edfee2',  # v1.3.20
     '7e9270db3730b3027eeabb63e4281a35e1a028e881a1318112e1e1d02b8d5ff5',  # v1.3.18
     '828019ecf1936ed982d0a7ed4988897a3bb45fccf86b2824927de089023cc701',  # v1.3.17
     'f5bb4e6ad9641a0fd4b9d2e681e867dfa86f7a89be6f984e88cbfeb117563bd0',  # v1.3.16
@@ -100,10 +101,11 @@ def build(original, managed):
         run([compiler, '/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:library', '/optimize+',
              '/out:'+str(gain_helper), *('/r:'+str(p) for p in gain_references),
              HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs',
-             HERE/'MinistryFunding.cs', HERE/'LegislativeBribery.cs', HERE/'LegislativeBribeMenu.cs'])
+             HERE/'MinistryFunding.cs', HERE/'LegislativeBribery.cs', HERE/'LegislativeBribeMenu.cs',
+             HERE/'CabinetBribery.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
              '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs', HERE/'BuildMinistryFunding.cs',
-             HERE/'BuildLegislativeBribery.cs'])
+             HERE/'BuildLegislativeBribery.cs', HERE/'BuildCabinetBribery.cs'])
         run([gain_builder, localized, gain_helper, final, work/'player-gain-sites.tsv', managed])
         patched = final.read_bytes()
         actual = hashlib.sha256(patched).hexdigest()
