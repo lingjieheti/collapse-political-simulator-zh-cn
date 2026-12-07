@@ -17,6 +17,7 @@ internal static class BuildLegislativeBribery
         var helper = game.GetType("LegislativeBribery");
         var menu = game.GetType("LegislativeBribeMenu");
         var opposition = game.GetType("OppositionBribery");
+        PatchDailyProposal(game, panel, opposition, widenBranches, audit);
         var count = Method(panel, "CountYesDeputies", 2);
         widenBranches(count);
         var il = count.Body.GetILProcessor();
@@ -34,7 +35,9 @@ internal static class BuildLegislativeBribery
         }
 
         HookReturns(Method(panel, "Awake", 0), Method(menu, "Attach", 1), widenBranches);
-        HookReturns(Method(panel, "RepaintButtons", 0), Method(menu, "Refresh", 1), widenBranches);
+        var repaintButtons = Method(panel, "RepaintButtons", 0);
+        HookReturns(repaintButtons, Method(opposition, "HideRedundantVetoButton", 1), widenBranches);
+        HookReturns(repaintButtons, Method(menu, "Refresh", 1), widenBranches);
         var compact = Method(menu, "CompactVotingLabels", 1);
         foreach (var repaint in panel.Methods.Where(m => m.Name == "RepaintDeputiesNeeded"))
         {
@@ -76,6 +79,16 @@ internal static class BuildLegislativeBribery
         var nativeResult = result.Body.Instructions[0];
         il.InsertBefore(nativeResult, Instruction.Create(OpCodes.Ldarg_0));
         il.InsertBefore(nativeResult, Instruction.Create(OpCodes.Call, Method(opposition, "BeginResult", 1)));
+        var accepted = result.Body.Instructions.Single(i => i.OpCode == OpCodes.Stloc_2);
+        if (result.Body.Variables[2].VariableType.MetadataType != MetadataType.Boolean ||
+            !result.Body.Instructions.Any(i => i.Operand == accepted) || accepted.Previous.OpCode != OpCodes.Ldc_I4_0)
+            throw new InvalidDataException("Unexpected vote acceptance calculation");
+        // Both vote-threshold paths enter at this instruction with a bool on the stack.
+        accepted.OpCode = OpCodes.Ldarg_0;
+        var filter = Instruction.Create(OpCodes.Call, Method(opposition, "FilterAccepted", 2));
+        il.InsertAfter(accepted, filter);
+        il.InsertAfter(filter, Instruction.Create(OpCodes.Stloc_2));
+        audit.WriteLine("{0}\t0x{1:X}\tFilterAccepted", result.FullName, accepted.Offset);
         var fit = result.Body.Instructions.Last(i => i.OpCode == OpCodes.Call &&
             ((MethodReference)i.Operand).Name == "ApplyVotingLayout");
         if (fit.Previous.OpCode != OpCodes.Ldarg_0)
@@ -123,6 +136,32 @@ internal static class BuildLegislativeBribery
         il.InsertAfter(allow, stop);
         il.InsertAfter(stop, proceed);
         audit.WriteLine("{0}\t0x{1:X}\tPayForSubmission", down.FullName, chargeAt.Offset);
+    }
+
+    private static void PatchDailyProposal(ModuleDefinition game, TypeDefinition panel, TypeDefinition opposition,
+        Action<MethodDefinition> widenBranches, StreamWriter audit)
+    {
+        var day = Method(game.GetType("TimeManager"), "DayChanged", 0);
+        var interim = Method(game.GetType("GameUtils"), "IsInterimParliament", 1);
+        var propose = Method(panel, "AIPropose", 3);
+        var checkInterim = day.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+            ((MethodReference)i.Operand).FullName == interim.FullName).Next;
+        var submit = day.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+            ((MethodReference)i.Operand).FullName == propose.FullName);
+        var done = submit.Next;
+        widenBranches(day);
+        if (checkInterim.OpCode != OpCodes.Brtrue || checkInterim.Operand != done || done.OpCode != OpCodes.Ret ||
+            day.Body.Variables[0].VariableType.FullName != "GameState")
+            throw new InvalidDataException("Unexpected daily parliament proposal");
+
+        // The day and party rotation have already been advanced. Skip choosing a bill
+        // on this turn while leaving story-driven voting scene transitions intact.
+        var selectBill = checkInterim.Next;
+        var il = day.Body.GetILProcessor();
+        il.InsertBefore(selectBill, Instruction.Create(OpCodes.Ldloc_0));
+        il.InsertBefore(selectBill, Instruction.Create(OpCodes.Call, Method(opposition, "BlockDailyProposal", 1)));
+        il.InsertBefore(selectBill, Instruction.Create(OpCodes.Brtrue, done));
+        audit.WriteLine("{0}\t0x{1:X}\tBlockDailyProposal", day.FullName, selectBill.Offset);
     }
 
     private static void HookReturns(MethodDefinition method, MethodDefinition helper, Action<MethodDefinition> widenBranches)

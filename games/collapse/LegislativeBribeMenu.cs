@@ -18,6 +18,9 @@ internal static class LegislativeBribeMenu
     private static Button block;
     private static Text blockLabel;
     private static Text blockStatus;
+    private static Button legislationSetting;
+    private static Text legislationSettingLabel;
+    private static Text legislationSettingStatus;
     private static Text summary;
     private static Text targetLabel;
     private static Button[] partyButtons;
@@ -50,6 +53,12 @@ internal static class LegislativeBribeMenu
             font, "", ToggleBlock, out blockLabel, 17);
         blockStatus = Label(Box("OppositionBlockStatus", root.transform, .203f, .605f, .308f, .677f),
             font, "", 14, TextAnchor.MiddleCenter);
+
+        // This slot stays clear even when the bribe panel is open.
+        legislationSetting = AddButton(Box("BlockOtherPartyLegislation", root.transform, .203f, .032f, .308f, .122f),
+            font, "", ToggleLegislationSetting, out legislationSettingLabel, 16);
+        legislationSettingStatus = Label(Box("PartyLegislationSettingStatus", root.transform, .203f, .128f, .308f, .197f),
+            font, "", 15, TextAnchor.MiddleCenter);
 
         body = Box("LegislativeBribePanel", root.transform, .199f, .135f, .466f, .672f);
         AddImage(body.gameObject, new Color(.19f, .10f, .13f, .995f), true);
@@ -104,7 +113,8 @@ internal static class LegislativeBribeMenu
         if (!canPlan) body.gameObject.SetActive(false);
         block.gameObject.SetActive(canBlock);
         blockStatus.gameObject.SetActive(canBlock);
-        if (root.activeSelf != (canPlan || canBlock)) root.SetActive(canPlan || canBlock);
+        RefreshLegislationSetting();
+        if (!root.activeSelf) root.SetActive(true);
         if (canBlock) RefreshBlock(panel);
         if (!canPlan) return;
         int total = LegislativeBribery.Total(panel);
@@ -148,6 +158,40 @@ internal static class LegislativeBribeMenu
     {
         if (PopUpWindowManager.inst != null) PopUpWindowManager.inst.Hide();
         OppositionBribery.Toggle(owner);
+    }
+
+    private static void ToggleLegislationSetting()
+    {
+        if (owner == null || legislationSetting == null || !legislationSetting.gameObject.activeInHierarchy ||
+            (owner.messageManager != null && owner.messageManager.is_showed)) return;
+        if (PopUpWindowManager.inst != null) PopUpWindowManager.inst.Hide();
+        PartyLegislationSettings.Enabled = !PartyLegislationSettings.Enabled;
+    }
+
+    internal static void RefreshAfterLegislationSettingChange()
+    {
+        if (owner == null || root == null || legislationSetting == null) return;
+        OppositionBribery.OnSettingChanged(owner);
+        Refresh(owner);
+    }
+
+    private static void RefreshLegislationSetting()
+    {
+        if (owner == null || legislationSetting == null) return;
+        bool visible = owner.messageManager == null || !owner.messageManager.is_showed;
+        bool blocked = OppositionBribery.WasBlocked(owner);
+        legislationSetting.gameObject.SetActive(visible);
+        legislationSettingStatus.gameObject.SetActive(visible && (blocked || OppositionBribery.IsBlocked(owner)));
+        if (!visible) return;
+
+        legislationSettingStatus.text = blocked
+            ? Wording("本案已被设置阻止", "Bill blocked by setting", "Законопроект\nзаблокирован настройкой")
+            : Wording("本案将按未通过结算", "Current bill will fail", "Этот законопроект\nне будет принят");
+        bool enabled = PartyLegislationSettings.Enabled;
+        string state = enabled ? Wording("开", "On", "Вкл.") : Wording("关", "Off", "Выкл.");
+        legislationSettingLabel.text = string.Format(Wording("禁止其他政党立法\n状态：{0}",
+            "Block other parties'\nbills: {0}", "Запретить законы\nдругих партий: {0}"), state);
+        legislationSetting.image.color = enabled ? ColorSelected() : ColorButton();
     }
 
     private static void RefreshBlock(LawsVotingController panel)
@@ -206,7 +250,9 @@ internal static class LegislativeBribeMenu
         Vector3 mouse = Input.mousePosition;
         return launcher.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(launcher, mouse) ||
             body.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(body, mouse) ||
-            block.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)block.transform, mouse);
+            block.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)block.transform, mouse) ||
+            legislationSetting.gameObject.activeSelf &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)legislationSetting.transform, mouse);
     }
 
     internal static bool SuppressNativeHover(LawsVotingController panel, int button)

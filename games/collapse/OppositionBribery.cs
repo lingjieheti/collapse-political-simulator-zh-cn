@@ -18,6 +18,7 @@ internal static class OppositionBribery
     private static readonly MethodInfo Count = Controller.GetMethod("CountYesDeputies", Access);
     private static readonly MethodInfo Supermajority = Controller.GetMethod("Is66Percent", Access);
     private static readonly MethodInfo Veto = Controller.GetMethod("VetoedByAI", Access);
+    private static readonly MethodInfo PaintButtons = Controller.GetMethod("RepaintButtons", Access);
     private static readonly MethodInfo PaintParties = Controller.GetMethod("RepaintParties", Access);
     private static readonly MethodInfo Paint = Controller.GetMethod("RepaintDeputiesNeeded", Access, null, new[] { typeof(float) }, null);
     private static readonly MethodInfo Hypothetical = Controller.GetMethod("RepaintHypotheticalShare", Access);
@@ -30,6 +31,7 @@ internal static class OppositionBribery
     private static int authorizedCost;
     private static int paid;
     private static bool finished;
+    private static bool blockedOnResult;
     private static bool showingFlips;
     private static bool paintedReservation;
 
@@ -40,7 +42,7 @@ internal static class OppositionBribery
         yesByParty = new int[game.deputies.Length];
         boughtByParty = new int[yesByParty.Length];
         reserved = authorizedCost = paid = 0;
-        finished = showingFlips = paintedReservation = false;
+        finished = blockedOnResult = showingFlips = paintedReservation = false;
     }
 
     private static bool IsOtherProposal(LawsVotingController panel)
@@ -51,9 +53,41 @@ internal static class OppositionBribery
         return (uint)proposer < (uint)game.deputies.Length && proposer != (int)game.party;
     }
 
+    internal static bool BlockDailyProposal(GameState state)
+    {
+        return PartyLegislationSettings.Enabled && state.party_turn != (int)state.party;
+    }
+
+    internal static bool IsBlocked(LawsVotingController panel)
+    {
+        return PartyLegislationSettings.Enabled && !finished && IsOtherProposal(panel);
+    }
+
+    internal static void OnSettingChanged(LawsVotingController panel)
+    {
+        if (finished || !IsOtherProposal(panel)) return;
+        if (IsBlocked(panel) && reserved != 0)
+        {
+            reserved = 0;
+            if (paintedReservation) Hypothetical.Invoke(panel, new object[] { 0 });
+        }
+        PaintButtons.Invoke(panel, null);
+    }
+
+    internal static void HideRedundantVetoButton(LawsVotingController panel)
+    {
+        if (IsBlocked(panel)) panel.buttons[6].SetActive(false);
+    }
+
+    internal static bool WasBlocked(LawsVotingController panel)
+    {
+        return panel == owner && blockedOnResult;
+    }
+
     internal static bool CanOffer(LawsVotingController panel)
     {
-        if (!IsOtherProposal(panel) || finished || !panel.buttons[1].activeSelf || game.deputies[(int)game.party] <= 0 ||
+        if (!IsOtherProposal(panel) || finished || PartyLegislationSettings.Enabled ||
+            !panel.buttons[1].activeSelf || game.deputies[(int)game.party] <= 0 ||
             panel.messageManager != null && panel.messageManager.is_showed) return false;
         var laws = (int[])Draft.GetValue(null);
         for (int i = 0; i < laws.Length; i++)
@@ -181,6 +215,11 @@ internal static class OppositionBribery
             reserved = 0;
         if (button != 0 && button != 1 && button != 6) return true;
         if (finished || (bool)Voted.GetValue(panel)) return false;
+        if (PartyLegislationSettings.Enabled)
+        {
+            reserved = authorizedCost = 0;
+            return button != 6;
+        }
         if (reserved == 0 || button != 1)
         {
             reserved = 0;
@@ -222,7 +261,9 @@ internal static class OppositionBribery
     internal static void BeginResult(LawsVotingController panel)
     {
         if (!IsOtherProposal(panel) || finished) return;
+        blockedOnResult = IsBlocked(panel);
         finished = true;
+        if (blockedOnResult) reserved = authorizedCost = 0;
         if (authorizedCost > 0)
         {
             game.parties[(int)game.party].money -= authorizedCost;
@@ -245,7 +286,12 @@ internal static class OppositionBribery
 
     internal static bool SkipRedundantVeto(LawsVotingController panel)
     {
-        // The bill already fails the native threshold in the paid tally or its preview.
-        return panel == owner && (paid > 0 || showingFlips);
+        return panel == owner && (paid > 0 || showingFlips ||
+            blockedOnResult || IsBlocked(panel));
+    }
+
+    internal static bool FilterAccepted(bool accepted, LawsVotingController panel)
+    {
+        return accepted && !WasBlocked(panel);
     }
 }

@@ -15,11 +15,13 @@ internal static class BuildPlayerGains
     private const string BribeMenuType = "LegislativeBribeMenu";
     private const string CabinetBriberyType = "CabinetBribery";
     private const string OppositionBriberyType = "OppositionBribery";
+    private const string LegislationSettingsType = "PartyLegislationSettings";
 
     private static bool IsHelper(string name)
     {
         return name == SettlementType || name == SettingsType || name == MenuType || name == FundingType ||
-            name == BriberyType || name == BribeMenuType || name == CabinetBriberyType || name == OppositionBriberyType;
+            name == BriberyType || name == BribeMenuType || name == CabinetBriberyType ||
+            name == OppositionBriberyType || name == LegislationSettingsType;
     }
 
     private static TypeReference ImportType(ModuleDefinition game, TypeReference type)
@@ -75,6 +77,13 @@ internal static class BuildPlayerGains
                 copy.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes,
                     ImportType(game, parameter.ParameterType)));
             target.Methods.Add(copy);
+        }
+        foreach (var property in source.Properties)
+        {
+            var copy = new PropertyDefinition(property.Name, property.Attributes, ImportType(game, property.PropertyType));
+            if (property.GetMethod != null) copy.GetMethod = target.Methods.Single(m => m.Name == property.GetMethod.Name);
+            if (property.SetMethod != null) copy.SetMethod = target.Methods.Single(m => m.Name == property.SetMethod.Name);
+            target.Properties.Add(copy);
         }
     }
 
@@ -415,7 +424,8 @@ internal static class BuildPlayerGains
         using (var audit = new StreamWriter(args[3]))
         {
             if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
-            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType, CabinetBriberyType, OppositionBriberyType }
+            ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType,
+                CabinetBriberyType, OppositionBriberyType, LegislationSettingsType }
                 .Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
             var regionMultiplier = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "RegionGainHundredths");
