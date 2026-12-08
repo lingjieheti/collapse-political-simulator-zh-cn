@@ -43,6 +43,44 @@ internal static class BuildCabinetBribery
         AtEntry(Method(controller, "RecalcCoalitionWillingness"), Method(helper, "ClearReservation"));
         AtEntry(Method(controller, "EnterStage1AfterCoalition"), Method(helper, "CloseNegotiation"));
         AtEntry(Method(controller, "EnterCrisis"), Method(helper, "CloseNegotiation"));
+        PatchPortfolioBribe(game, controller, widenBranches);
+    }
+
+    private static void PatchPortfolioBribe(ModuleDefinition game, TypeDefinition controller,
+        Action<MethodDefinition> widenBranches)
+    {
+        var helper = game.GetType("CabinetPortfolioBribery");
+        var stage = controller.Fields.Single(f => f.Name == "stage");
+        var mode = controller.Fields.Single(f => f.Name == "mode");
+        var oldAuction = (int)mode.FieldType.Resolve().Fields.Single(f => f.Name == "OldAuction").Constant;
+        var state = controller.Fields.Single(f => f.Name == "state");
+        var owners = state.FieldType.Resolve().Fields.Single(f => f.Name == "ministry_onwer");
+
+        var repaint = Method(controller, "RepaintMinisters");
+        widenBranches(repaint);
+        var exit = repaint.Body.Instructions.Single(i => i.OpCode == OpCodes.Ret);
+        var done = Instruction.Create(OpCodes.Ret);
+        exit.OpCode = OpCodes.Ldarg_0;
+        After(repaint.Body.GetILProcessor(), exit,
+            Instruction.Create(OpCodes.Ldfld, stage), Instruction.Create(OpCodes.Ldc_I4_1),
+            Instruction.Create(OpCodes.Bne_Un, done), Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, state),
+            Instruction.Create(OpCodes.Ldfld, owners), Instruction.Create(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldfld, mode), Instruction.Create(OpCodes.Ldc_I4, oldAuction),
+            Instruction.Create(OpCodes.Ceq), Instruction.Create(OpCodes.Call, Method(helper, "Show")), done);
+
+        var end = Method(controller, "End");
+        widenBranches(end);
+        var loadMap = end.Body.Instructions.Single(i => i.OpCode == OpCodes.Call &&
+            ((MethodReference)i.Operand).FullName == "System.Void UnityEngine.SceneManagement.SceneManager::LoadScene(System.Int32)");
+        var mapIndex = loadMap.Previous;
+        if (mapIndex.OpCode != OpCodes.Ldc_I4_5 || loadMap.Next.OpCode != OpCodes.Ret)
+            throw new InvalidDataException("Unexpected cabinet budget completion");
+        mapIndex.OpCode = OpCodes.Ldarg_0;
+        After(end.Body.GetILProcessor(), mapIndex,
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldfld, state),
+            Instruction.Create(OpCodes.Ldfld, owners), Instruction.Create(OpCodes.Call, Method(helper, "Settle")),
+            Instruction.Create(OpCodes.Ldc_I4_5));
     }
 
     private static MethodDefinition Method(TypeDefinition type, string name)

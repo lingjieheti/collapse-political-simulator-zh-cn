@@ -16,12 +16,15 @@ internal static class BuildPlayerGains
     private const string CabinetBriberyType = "CabinetBribery";
     private const string OppositionBriberyType = "OppositionBribery";
     private const string LegislationSettingsType = "PartyLegislationSettings";
+    private const string CabinetPortfolioType = "CabinetPortfolioBribery";
+    private const string CabinetPortfolioMenuType = "CabinetPortfolioBribeMenu";
 
     private static bool IsHelper(string name)
     {
         return name == SettlementType || name == SettingsType || name == MenuType || name == FundingType ||
             name == BriberyType || name == BribeMenuType || name == CabinetBriberyType ||
-            name == OppositionBriberyType || name == LegislationSettingsType;
+            name == OppositionBriberyType || name == LegislationSettingsType ||
+            name == CabinetPortfolioType || name == CabinetPortfolioMenuType;
     }
 
     private static TypeReference ImportType(ModuleDefinition game, TypeReference type)
@@ -425,7 +428,7 @@ internal static class BuildPlayerGains
         {
             if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
             ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType,
-                CabinetBriberyType, OppositionBriberyType, LegislationSettingsType }
+                CabinetBriberyType, OppositionBriberyType, LegislationSettingsType, CabinetPortfolioType, CabinetPortfolioMenuType }
                 .Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
             var regionMultiplier = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "RegionGainHundredths");

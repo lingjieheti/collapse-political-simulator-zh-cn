@@ -10,8 +10,9 @@ HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
 LOCALIZED = '5401f594fb412dd69b74dde8d02281e5411666b6d7a1f4d7bd86e99bcd7e71fc'
-PATCHED = 'c1e7b0de48944e183cf2e11913be0fcde6d289c38adf3f9e9797a37db89459d2'
+PATCHED = 'd91fc2598b52fc9e8a0c9c66591527186d90af0f481f37a3de3d6afe3ae1a87d'
 LEGACY_GAIN_ASSEMBLIES = {
+    'c1e7b0de48944e183cf2e11913be0fcde6d289c38adf3f9e9797a37db89459d2',  # v1.3.24
     'b73360de265da7aab3764fdf7cb49ec9a8364e0bfbf0cac347a0e62665d5be6a',  # v1.3.22–1.3.23
     '81b33475661760b16b836668c19dcfc1be9d156d66bef84c6eb8c234cf098f26',  # v1.3.21
     '0f6112a758ae381cd91c1c2ca9734ee38f2fab3e29bcd05ddfc22cb937edfee2',  # v1.3.20
@@ -104,7 +105,8 @@ def build(original, managed):
              '/out:'+str(gain_helper), *('/r:'+str(p) for p in gain_references),
              HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs',
              HERE/'MinistryFunding.cs', HERE/'LegislativeBribery.cs', HERE/'LegislativeBribeMenu.cs',
-             HERE/'CabinetBribery.cs', HERE/'OppositionBribery.cs', HERE/'PartyLegislationSettings.cs'])
+             HERE/'CabinetBribery.cs', HERE/'OppositionBribery.cs', HERE/'PartyLegislationSettings.cs',
+             HERE/'CabinetPortfolioBribery.cs', HERE/'CabinetPortfolioBribeMenu.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
              '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs', HERE/'BuildMinistryFunding.cs',
              HERE/'BuildLegislativeBribery.cs', HERE/'BuildCabinetBribery.cs'])
