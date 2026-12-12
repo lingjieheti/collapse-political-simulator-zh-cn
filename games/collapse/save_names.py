@@ -10,8 +10,9 @@ HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
 LOCALIZED = '5401f594fb412dd69b74dde8d02281e5411666b6d7a1f4d7bd86e99bcd7e71fc'
-PATCHED = 'd91fc2598b52fc9e8a0c9c66591527186d90af0f481f37a3de3d6afe3ae1a87d'
+PATCHED = 'a287f5cd1d474de1600a1597db6a670c9b4e6b2e2584164aa261ceec4107d70a'
 LEGACY_GAIN_ASSEMBLIES = {
+    'd91fc2598b52fc9e8a0c9c66591527186d90af0f481f37a3de3d6afe3ae1a87d',  # v1.3.25 before the desktop UI refresh
     'c1e7b0de48944e183cf2e11913be0fcde6d289c38adf3f9e9797a37db89459d2',  # v1.3.24
     'b73360de265da7aab3764fdf7cb49ec9a8364e0bfbf0cac347a0e62665d5be6a',  # v1.3.22–1.3.23
     '81b33475661760b16b836668c19dcfc1be9d156d66bef84c6eb8c234cf098f26',  # v1.3.21

@@ -19,6 +19,9 @@ internal static class PlayerGainMenu
     private static float layoutAspect;
     private static InputField rateField;
     private static Font fallbackFont;
+    private static Text rateSummary;
+    private static Image statusBar;
+    private static string enabledText, disabledText, invalidText;
 
     internal static void Attach(GameSelectController controller)
     {
@@ -50,7 +53,7 @@ internal static class PlayerGainMenu
         layoutCamera = camera;
         layoutAspect = 0f;
         PlacePanel(layoutPanel, controller, camera);
-        AddImage(frame, new Color(0.45f, 0.27f, 0.28f, 0.98f), false);
+        AddImage(frame, new Color(0.60f, 0.44f, 0.34f, 0.98f), false);
         var body = CreateRect("Background", frame.transform);
         Stretch((RectTransform)body.transform, 0f, 0f, 1f, 1f);
         ((RectTransform)body.transform).offsetMin = new Vector2(1f, 1f);
@@ -60,10 +63,20 @@ internal static class PlayerGainMenu
         bool chinese = IsChinese();
         bool russian = !chinese && LanguageManager.inst != null && (int)LanguageManager.inst.language == 30;
         Font font = GetFont(controller, chinese);
+        enabledText = chinese ? "已开启" : russian ? "Вкл." : "On";
+        disabledText = chinese ? "已关闭" : russian ? "Выкл." : "Off";
+        invalidText = chinese ? "1–1000，最多两位小数" : russian ? "1–1000, до 2 знаков" : "1–1000, 2 decimals max";
+        var stripe = CreateRect("GainState", body.transform);
+        Stretch((RectTransform)stripe.transform, 0f, 0f, .009f, 1f);
+        statusBar = AddImage(stripe, NormalText(), false);
         AddToggle(body.transform, font, chinese ? "玩家收益增益" : russian ? "Бонус игрока" : "Player gain boost");
+        rateSummary = AddLabel("GainSummary", body.transform, font, "", TextAnchor.MiddleLeft,
+            .04f, .04f, .565f, .42f, 16);
+        rateSummary.rectTransform.offsetMin = new Vector2(34f, 0f);
         AddLabel("RateLabel", body.transform, font, chinese ? "倍数" : russian ? "Множ." : "Rate",
             TextAnchor.MiddleRight, 0.57f, 0.13f, 0.69f, 0.87f, 20);
         AddRateField(body.transform, font);
+        RefreshSummary(true);
         AddLabel("MultiplierSign", body.transform, font, "×",
             TextAnchor.MiddleLeft, 0.941f, 0.13f, 0.985f, 0.87f, 23);
         root.SetActive(true);
@@ -149,20 +162,20 @@ internal static class PlayerGainMenu
     private static void AddToggle(Transform parent, Font font, string title)
     {
         var item = CreateRect("PlayerGainToggle", parent);
-        Stretch((RectTransform)item.transform, 0.04f, 0.13f, 0.56f, 0.87f);
+        Stretch((RectTransform)item.transform, 0.04f, 0.04f, 0.56f, 0.96f);
         AddImage(item, new Color(0f, 0f, 0f, 0.01f), true);
         var box = CreateRect("Checkbox", item.transform);
         var boxRect = (RectTransform)box.transform;
         boxRect.anchorMin = boxRect.anchorMax = new Vector2(0f, 0.5f);
         boxRect.pivot = new Vector2(0f, 0.5f);
         boxRect.anchoredPosition = Vector2.zero;
-        boxRect.sizeDelta = new Vector2(24f, 24f);
-        var background = AddImage(box, new Color(0.42f, 0.25f, 0.26f, 1f), false);
+        boxRect.sizeDelta = new Vector2(26f, 26f);
+        var background = AddImage(box, new Color(0.50f, 0.36f, 0.32f, 1f), false);
         var check = CreateRect("Checked", box.transform);
         Stretch((RectTransform)check.transform, 0.18f, 0.18f, 0.82f, 0.82f);
         var mark = AddImage(check, new Color(0.87f, 0.72f, 0.44f, 1f), false);
         var label = AddLabel("ToggleLabel", item.transform, font, title,
-            TextAnchor.MiddleLeft, 0f, 0f, 1f, 1f, 21);
+            TextAnchor.MiddleLeft, 0f, .43f, 1f, 1f, 21);
         label.rectTransform.offsetMin = new Vector2(34f, 0f);
 
         var toggle = (Toggle)item.AddComponent(typeof(Toggle));
@@ -175,13 +188,30 @@ internal static class PlayerGainMenu
     private static void ToggleChanged(bool enabled)
     {
         PlayerGainSettings.SetEnabled(enabled);
+        int ignored;
+        RefreshSummary(rateField == null || PlayerGainSettings.TryParseMultiplier(rateField.text, out ignored));
+    }
+
+    private static void RefreshSummary(bool valid)
+    {
+        if (rateSummary == null || statusBar == null) return;
+        bool active = PlayerGainSettings.Enabled;
+        Color tone = !valid ? new Color(1f, .65f, .58f, 1f)
+            : active ? new Color(.70f, .89f, .74f, 1f) : new Color(.88f, .77f, .66f, 1f);
+        string summary = valid ? (active ? enabledText : disabledText) + "   /   1–1000×" : invalidText;
+        if (rateSummary.text != summary)
+        {
+            rateSummary.text = summary;
+            rateSummary.color = tone;
+            statusBar.color = tone;
+        }
     }
 
     private static void AddRateField(Transform parent, Font font)
     {
         var item = CreateRect("PlayerGainMultiplier", parent);
-        Stretch((RectTransform)item.transform, 0.704f, 0.22f, 0.927f, 0.78f);
-        var background = AddImage(item, new Color(0.26f, 0.17f, 0.18f, 1f), true);
+        Stretch((RectTransform)item.transform, 0.704f, 0.16f, 0.927f, 0.84f);
+        var background = AddImage(item, new Color(0.32f, 0.21f, 0.22f, 1f), true);
         Text text = AddLabel("Value", item.transform, font, "", TextAnchor.MiddleCenter,
             0.05f, 0.01f, 0.95f, 0.99f, 22);
         text.supportRichText = false;
@@ -205,6 +235,7 @@ internal static class PlayerGainMenu
         if (rateField == null) return;
         int multiplier;
         bool valid = PlayerGainSettings.TryParseMultiplier(draft, out multiplier);
+        RefreshSummary(valid);
         rateField.textComponent.color = valid ? NormalText() : new Color(1f, 0.59f, 0.54f, 1f);
     }
 
@@ -216,6 +247,7 @@ internal static class PlayerGainMenu
             PlayerGainSettings.SetMultiplier(multiplier);
         rateField.SetTextWithoutNotify(FormatRate(PlayerGainSettings.Multiplier));
         rateField.textComponent.color = NormalText();
+        RefreshSummary(true);
     }
 
     internal static void CommitBeforeStart(int button)
