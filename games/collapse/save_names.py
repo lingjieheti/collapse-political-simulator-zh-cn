@@ -10,8 +10,9 @@ HERE = Path(__file__).resolve().parent
 FILE = 'Managed/Assembly-CSharp.dll'
 ORIGINAL = 'b421226acdfd29f27f64758378b0ab94af76f89566d9ad1e9280df913c8646ef'
 LOCALIZED = '5401f594fb412dd69b74dde8d02281e5411666b6d7a1f4d7bd86e99bcd7e71fc'
-PATCHED = 'a287f5cd1d474de1600a1597db6a670c9b4e6b2e2584164aa261ceec4107d70a'
+PATCHED = 'af95e1b6f1dfe968a5087edb295363a3f62c97acaa77dc36098aba935235c32f'
 LEGACY_GAIN_ASSEMBLIES = {
+    'a287f5cd1d474de1600a1597db6a670c9b4e6b2e2584164aa261ceec4107d70a',  # v1.3.25.1
     'd91fc2598b52fc9e8a0c9c66591527186d90af0f481f37a3de3d6afe3ae1a87d',  # v1.3.25 before the desktop UI refresh
     'c1e7b0de48944e183cf2e11913be0fcde6d289c38adf3f9e9797a37db89459d2',  # v1.3.24
     'b73360de265da7aab3764fdf7cb49ec9a8364e0bfbf0cac347a0e62665d5be6a',  # v1.3.22–1.3.23
@@ -104,13 +105,13 @@ def build(original, managed):
             localized]
         run([compiler, '/nologo', '/codepage:65001', '/noconfig', '/nostdlib+', '/target:library', '/optimize+',
              '/out:'+str(gain_helper), *('/r:'+str(p) for p in gain_references),
-             HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs',
+             HERE/'MediaBanTarget.cs', HERE/'PlayerGainSettings.cs', HERE/'PlayerGainSettlement.cs', HERE/'PlayerGainMenu.cs',
              HERE/'MinistryFunding.cs', HERE/'LegislativeBribery.cs', HERE/'LegislativeBribeMenu.cs',
              HERE/'CabinetBribery.cs', HERE/'OppositionBribery.cs', HERE/'PartyLegislationSettings.cs',
              HERE/'CabinetPortfolioBribery.cs', HERE/'CabinetPortfolioBribeMenu.cs'])
         run([compiler, '/nologo', '/codepage:65001', '/optimize+', '/r:'+str(work/'Mono.Cecil.dll'),
              '/out:'+str(gain_builder), HERE/'BuildPlayerGains.cs', HERE/'BuildMinistryFunding.cs',
-             HERE/'BuildLegislativeBribery.cs', HERE/'BuildCabinetBribery.cs'])
+             HERE/'BuildLegislativeBribery.cs', HERE/'BuildCabinetBribery.cs', HERE/'BuildMediaBan.cs'])
         run([gain_builder, localized, gain_helper, final, work/'player-gain-sites.tsv', managed])
         patched = final.read_bytes()
         actual = hashlib.sha256(patched).hexdigest()

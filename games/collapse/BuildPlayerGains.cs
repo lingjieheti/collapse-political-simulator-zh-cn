@@ -9,6 +9,7 @@ internal static class BuildPlayerGains
 {
     private const string SettlementType = "PlayerGainSettlement";
     private const string SettingsType = "PlayerGainSettings";
+    private const string MediaBanType = "MediaBanTarget";
     private const string MenuType = "PlayerGainMenu";
     private const string FundingType = "MinistryFunding";
     private const string BriberyType = "LegislativeBribery";
@@ -21,7 +22,7 @@ internal static class BuildPlayerGains
 
     private static bool IsHelper(string name)
     {
-        return name == SettlementType || name == SettingsType || name == MenuType || name == FundingType ||
+        return name == MediaBanType || name == SettlementType || name == SettingsType || name == MenuType || name == FundingType ||
             name == BriberyType || name == BribeMenuType || name == CabinetBriberyType ||
             name == OppositionBriberyType || name == LegislationSettingsType ||
             name == CabinetPortfolioType || name == CabinetPortfolioMenuType;
@@ -428,7 +429,7 @@ internal static class BuildPlayerGains
         {
             if (game.GetType(SettlementType) != null) throw new InvalidDataException("Patch already present");
             ImportHelpers(game, new[] { SettlementType, SettingsType, MenuType, FundingType, BriberyType, BribeMenuType,
-                CabinetBriberyType, OppositionBriberyType, LegislationSettingsType, CabinetPortfolioType, CabinetPortfolioMenuType }
+                CabinetBriberyType, OppositionBriberyType, LegislationSettingsType, CabinetPortfolioType, CabinetPortfolioMenuType, MediaBanType }
                 .Select(template.GetType).ToArray());
             var helper = game.GetType(SettlementType);
             var regionMultiplier = game.GetType("SaveNameLayout").Methods.Single(m => m.Name == "RegionGainHundredths");
@@ -464,6 +465,7 @@ internal static class BuildPlayerGains
             PatchBalancePercentages(game, helper, audit);
             BuildLegislativeBribery.Apply(game, WidenShortBranches, audit);
             BuildCabinetBribery.Apply(game, WidenShortBranches);
+            BuildMediaBan.Apply(game, WidenShortBranches);
             foreach (var count in counts.OrderBy(c => c.Key)) Console.WriteLine("{0} {1}", count.Key, count.Value);
             game.Write(args[2], new WriterParameters { Timestamp = 0 });
         }

@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("崩溃：政治模拟器 简体中文汉化补丁")]
 [assembly: AssemblyProduct("崩溃：政治模拟器 简体中文汉化补丁")]
-[assembly: AssemblyVersion("1.3.25.1")]
+[assembly: AssemblyVersion("1.3.26.0")]
 
 // Startup and F5 only need two game markers and a Steam manifest.
 // Installation, verification and restoration always validate the target again in manage.py.
@@ -321,7 +321,7 @@ internal sealed class ActionButton : Button
 internal sealed class Installer : Form
 {
     private const string GameName = "崩溃：政治模拟器";
-    private const string Patch = "v1.3.25.1";
+    private const string Patch = "v1.3.26";
     private const string Target = "适配 Steam 构建 24949409";
     private static readonly string[] Builds = { "24949409" };
     private static readonly Color Accent = Color.FromArgb(23,103,99);
